@@ -4782,6 +4782,22 @@
         <translation>Peruuta</translation>
     </message>
     <message>
+        <source>Profile imported</source>
+        <translation>Profiili tuotu</translation>
+    </message>
+    <message>
+        <source>Import profile</source>
+        <translation>Tuo profiili</translation>
+    </message>
+    <message>
+        <source>Solin profile (*.solinprofile)</source>
+        <translation>Solin-profiili (*.solinprofile)</translation>
+    </message>
+    <message>
+        <source>Export profile</source>
+        <translation>Vie profiili</translation>
+    </message>
+    <message>
         <source>Close Solin?</source>
         <translation>Suljetaanko Solin?</translation>
     </message>
@@ -4852,6 +4868,18 @@
     <message>
         <source>This profile name is already in use.</source>
         <translation>Profiilin nimi on jo käytössä.</translation>
+    </message>
+    <message>
+        <source>Could not read the profile file.</source>
+        <translation>Profiilitiedostoa ei voitu lukea.</translation>
+    </message>
+    <message>
+        <source>Could not export the profile.</source>
+        <translation>Profiilia ei voitu viedä.</translation>
+    </message>
+    <message>
+        <source>Could not import the profile.</source>
+        <translation>Profiilia ei voitu tuoda.</translation>
     </message>
     <message>
         <source>Could not import profiles. You can try again or continue without importing.</source>
@@ -4976,6 +5004,17 @@
     <message>
         <source>Cancel</source>
         <translation>Peruuta</translation>
+    </message>
+</context>
+<context>
+    <name>ProfileTransferSummary</name>
+    <message>
+        <source>The file includes theme and composition images, even in hidden layers. Playlists, playback files and credentials are excluded.</source>
+        <translation>Tiedosto sisältää teemojen ja sommitelmien kuvat myös piilotetuilta tasoilta. Soittolistat, toistettavat tiedostot ja kirjautumistiedot eivät sisälly tiedostoon.</translation>
+    </message>
+    <message>
+        <source>These settings won’t be imported.</source>
+        <translation>Näitä asetuksia ei tuoda.</translation>
     </message>
 </context>
 <context>

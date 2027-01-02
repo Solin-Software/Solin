@@ -4782,6 +4782,22 @@
         <translation>Annuler</translation>
     </message>
     <message>
+        <source>Profile imported</source>
+        <translation>Profil importé</translation>
+    </message>
+    <message>
+        <source>Import profile</source>
+        <translation>Importer un profil</translation>
+    </message>
+    <message>
+        <source>Solin profile (*.solinprofile)</source>
+        <translation>Profil Solin (*.solinprofile)</translation>
+    </message>
+    <message>
+        <source>Export profile</source>
+        <translation>Exporter le profil</translation>
+    </message>
+    <message>
         <source>Close Solin?</source>
         <translation>Fermer Solin&#x202f;?</translation>
     </message>
@@ -4852,6 +4868,18 @@
     <message>
         <source>This profile name is already in use.</source>
         <translation>Ce nom de profil est déjà utilisé.</translation>
+    </message>
+    <message>
+        <source>Could not read the profile file.</source>
+        <translation>Impossible de lire le fichier du profil.</translation>
+    </message>
+    <message>
+        <source>Could not export the profile.</source>
+        <translation>Impossible d’exporter le profil.</translation>
+    </message>
+    <message>
+        <source>Could not import the profile.</source>
+        <translation>Impossible d’importer le profil.</translation>
     </message>
     <message>
         <source>Could not import profiles. You can try again or continue without importing.</source>
@@ -4976,6 +5004,17 @@
     <message>
         <source>Cancel</source>
         <translation>Annuler</translation>
+    </message>
+</context>
+<context>
+    <name>ProfileTransferSummary</name>
+    <message>
+        <source>The file includes theme and composition images, even in hidden layers. Playlists, playback files and credentials are excluded.</source>
+        <translation>Le fichier contient les images des thèmes et des compositions, y compris celles des calques masqués. Les playlists, les fichiers à lire et les identifiants sont exclus.</translation>
+    </message>
+    <message>
+        <source>These settings won’t be imported.</source>
+        <translation>Ces paramètres ne seront pas importés.</translation>
     </message>
 </context>
 <context>

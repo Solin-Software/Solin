@@ -69,8 +69,7 @@ def encode(library: Library) -> str:
     )
 
 
-def _decode(payload: str) -> Library:
-    raw = json.loads(payload)
+def decode(raw: object) -> Library:
     if (
         not isinstance(raw, dict)
         or raw.keys() != {"presets", "last", "confirm", "automatic", "palette"}
@@ -108,7 +107,7 @@ class Repository:
             ).fetchone()
         if row is None:
             raise KeyError(self._profile)
-        library = Library() if row[0] is None else _decode(row[1])
+        library = Library() if row[0] is None else decode(json.loads(row[1]))
         sources = library.sources()
         if sources:
             managed_images.check_directory(self.assets)

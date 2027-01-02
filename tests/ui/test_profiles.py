@@ -1,27 +1,34 @@
 """Exercise profile changes across the window, storage and feature lifetimes."""
 
+import json
 from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event, get_ident
 from unittest.mock import patch
+from zipfile import ZipFile
 
-from PySide6.QtCore import QDeadlineTimer, QEvent, QObject, QRect, Qt, QUrl
+from PySide6.QtCore import QDeadlineTimer, QEvent, QMetaObject, QObject, QRect, Qt, QUrl
 from PySide6.QtGui import QColor
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QSignalSpy, QTest
+from PySide6.QtWidgets import QFileDialog
 
 from solin.features.meetings import lookup
 from solin.features.meetings.storage import MeetingCommand, MeetingResult
 from solin.features.playback.presenter import Playback
+from solin.features.playlists.presenter import Playlists
+from solin.features.playlists.transfer import export_native_playlist
 from solin.features.profiles.legacy import LegacySource
 from solin.features.profiles.model import Changes, Options, ProfileData, WindowPlacement
 from solin.features.profiles.repository import ProfileRepository
 from solin.features.profiles.session import ProfileSession
 from solin.features.profiles.worker import StorageWorker
+from solin.platform.file_open import FileOpen
 from tests.support.network import Network
 from tests.support.playback import Transport, simulate_playback, start_playback, tracks
 from tests.support.qml import qml, require_type
+from tests.support.qt import owned
 from tests.support.signals import wait_for_signal, wait_until
 from tests.support.window_case import WindowTestCase
 from tests.ui.playlist import open_playlist
@@ -481,6 +488,266 @@ class ProfileTests(WindowTestCase):
         )
         self.key(Qt.Key.Key_Escape)
         self.wait_for_dismissal()
+
+    def control(self, name: str):
+        return qml(require_type(self.window.findChild(QObject, name), QObject))
+
+    def opened(self, name: str):
+        panel = self.control(name)
+        self.assertTrue(wait_until(panel.opened, lambda: bool(panel.property("opened"))))
+        return panel
+
+    def file_picker(self, name: str):
+        picker = self.control(name)
+        self.assertTrue(picker.setProperty("options", QFileDialog.Option.DontUseNativeDialog.value))
+        picker.setProperty("currentFolder", QUrl.fromLocalFile(str(self.database.parent)))
+        return picker
+
+    def select_file(self, picker: QObject, path: Path) -> None:
+        self.assertTrue(picker.property("visible"))
+        # Qt's fallback dialog replaces selectedFile from its own editor on accept().
+        self.assertTrue(QMetaObject.invokeMethod(picker, "close"))
+        self.assertTrue(picker.setProperty("selectedFile", QUrl.fromLocalFile(str(path))))
+        self.assertTrue(QMetaObject.invokeMethod(picker, "accepted"))
+        self.wait_for_profiles()
+        # A hidden fallback popup can still own keyboard focus while its parent is active.
+        if self.app.focusWindow() is not self.window:
+            self.window.requestActivate()
+            self.assertTrue(
+                wait_until(self.app.focusWindowChanged, lambda: self.app.focusWindow() is self.window)
+            )
+
+    def test_profile_menu_targets_the_current_row_and_restores_focus(self) -> None:
+        self.create_window(names=("East", "West"))
+        self.activate_window()
+        qml(self.workspace).manageRequested.emit()
+        members = self.opened("profileManager").property("contentItem")
+        self.key(Qt.Key.Key_End)
+        row = require_type(members.property("currentItem"), QQuickItem)
+        self.key(Qt.Key.Key_F10, Qt.KeyboardModifier.ShiftModifier)
+        menu = self.opened("profileMenu")
+        self.assertIs(self.key(Qt.Key.Key_Tab), self.control("editProfile"))
+        self.assertIs(self.key(Qt.Key.Key_Tab), self.control("exportProfile"))
+        self.assertIs(
+            self.key(Qt.Key.Key_Backtab, Qt.KeyboardModifier.ShiftModifier), self.control("editProfile")
+        )
+        self.key(Qt.Key.Key_Escape)
+        self.assertTrue(wait_until(menu.closed, lambda: not menu.property("visible")))
+        self.assertTrue(row.hasActiveFocus())
+        point = row.mapToScene(row.boundingRect().center()).toPoint()
+        QTest.mouseClick(self.window, Qt.MouseButton.RightButton, Qt.KeyboardModifier.NoModifier, point)
+        self.opened("profileMenu")
+        self.control("editProfile").click()
+        self.opened("profileEditor")
+        self.assertEqual(self.window.activeFocusItem().property("text"), "West")
+        self.key(Qt.Key.Key_Escape)
+        self.opened("profileManager")
+        QTest.mouseClick(self.window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, point)
+        self.opened("profileEditor")
+        self.assertEqual(self.window.activeFocusItem().property("text"), "West")
+        self.assertIsNone(self.profiles.property("session"))
+
+    def test_export_and_import_from_manage_keep_the_active_session(self) -> None:
+        self.create_window()
+        self.activate_window()
+        active = self.session
+        self.open_flyout()
+        self.key(Qt.Key.Key_Backtab, Qt.KeyboardModifier.ShiftModifier)
+        self.key(Qt.Key.Key_Return)
+        manager = self.opened("profileManager")
+        row = require_type(manager.property("contentItem").property("currentItem"), QQuickItem)
+        more = next(i for i in self.visual_items(row) if i.property("glyph") == "more")
+        point = more.mapToScene(more.boundingRect().center()).toPoint()
+        QTest.mouseClick(self.window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, point)
+        self.opened("profileMenu")
+        self.control("exportProfile").click()
+        review = self.opened("profileReview")
+        self.assertFalse(review.property("skipped"))
+        exporter = self.file_picker("profileExport")
+        self.control("confirmProfileTransfer").click()
+        path = self.database.parent / "East #1.solinprofile"
+        active.settings.setVolume(0.42)
+        self.select_file(exporter, path)
+        self.assertTrue(path.is_file())
+        feedback = self.control("profileFeedback")
+        self.assertTrue(feedback.property("visible"))
+        feedback.close()
+        self.opened("profileManager")
+        importer = self.file_picker("profileImport")
+        self.control("manageImport").click()
+        self.select_file(importer, path)
+        self.opened("profileReview")
+        name = review.property("profileName")
+        self.assertNotIn(name, self.catalog)
+        self.assertFalse(review.property("skipped"))
+        self.control("confirmProfileTransfer").click()
+        self.wait_for_profiles()
+        self.opened("profileManager")
+        self.assertIs(active, self.session)
+        self.assertNotEqual(self.catalog[name], active.profile_id)
+        with closing(ProfileRepository(self.database)) as store:
+            self.assertEqual(store.load(self.catalog[name]).options.volume, 0.42)
+        self.assertTrue(feedback.property("visible"))
+        self.assertIn(name, feedback.property("text"))
+
+    def test_failed_flush_prevents_exporting_stale_settings(self) -> None:
+        self.create_window()
+        path = self.database.parent / "Existing.solinprofile"
+        path.write_bytes(b"previous export")
+        session = self.session
+        exported = QSignalSpy(self.profiles.profileExported)
+        with (
+            self.assertLogs("solin.features.profiles.worker"),
+            patch.object(ProfileRepository, "update", side_effect=OSError),
+        ):
+            session.settings.setVolume(0.33)
+            self.profiles.exportProfile(session.profile_id, QUrl.fromLocalFile(str(path)))
+            self.wait_for_profiles()
+        self.assertEqual(self.opened("profileFailure").property("reason"), "save")
+        self.assertIs(self.session, session)
+        self.assertTrue(session.settings.pending)
+        self.assertEqual(exported.count(), 0)
+        self.assertEqual(path.read_bytes(), b"previous export")
+
+    def test_failed_close_keeps_the_reviewed_profile_available_for_confirmation(self) -> None:
+        self.create_window()
+        self.activate_window()
+        path = self.database.with_suffix(".solinprofile")
+        active = self.session
+        with closing(ProfileRepository(self.database)) as store:
+            store.export_profile(active.profile_id, path)
+        self.profiles.inspectProfile(QUrl.fromLocalFile(str(path)))
+        self.wait_for_profiles()
+        review = self.opened("profileReview")
+        name = review.property("profileName")
+        with (
+            self.assertLogs("solin.features.profiles.worker"),
+            patch.object(ProfileRepository, "update", side_effect=OSError),
+        ):
+            active.settings.setVolume(0.33)
+            self.assertFalse(self.window.close())
+            self.wait_for_profiles()
+        failure = self.opened("profileFailure")
+        self.assertEqual(failure.property("reason"), "close")
+        self.key(Qt.Key.Key_Escape)
+        self.assertTrue(wait_until(failure.closed, lambda: not failure.property("visible")))
+        self.assertTrue(review.property("opened"))
+        self.control("confirmProfileTransfer").click()
+        self.wait_for_profiles()
+        self.assertIn(name, self.catalog)
+        self.assertIs(self.session, active)
+        self.assertFalse(active.settings.pending)
+
+    def test_first_import_previews_omissions_and_waits_for_explicit_selection(self) -> None:
+        self.create_window(names=())
+        self.activate_window()
+        path = self.database.parent / "Future.solinprofile"
+        with closing(ProfileRepository(self.database.with_name("source.sqlite3"))) as store:
+            store.export_profile(store.create("North"), path)
+        with ZipFile(path) as archive:
+            entries = {name: archive.read(name) for name in archive.namelist()}
+        manifest = json.loads(entries["manifest.json"])
+        manifest["profile"]["settings"]["options"].update({f"future_{i}": True for i in range(50)})
+        entries["manifest.json"] = json.dumps(manifest).encode()
+        with ZipFile(path, "w") as archive:
+            for name, data in entries.items():
+                archive.writestr(name, data)
+        # Load the lazy flow before the setup button opens the platform dialog.
+        self.assertTrue(QMetaObject.invokeMethod(self.window, "actions"))
+        picker = self.file_picker("profileImport")
+        for cancel in (True, False):
+            self.control("setupImport").click()
+            self.select_file(picker, path)
+            review = self.opened("profileReview")
+            self.assertFalse(self.catalog)
+            self.assertEqual(review.property("profileName"), "North")
+            pane = require_type(review.property("contentItem"), QQuickItem)
+            labels = "\n".join(
+                i.property("text") for i in self.visual_items(pane) if i.isVisible() and i.property("text")
+            ).casefold()
+            self.assertIn("future 0", labels)
+            self.assertIn("future 49", labels)
+            self.assertIs(self.key(Qt.Key.Key_Tab), pane)
+            self.key(Qt.Key.Key_PageDown)
+            self.assertGreater(pane.property("contentY"), 0)
+            if cancel:
+                self.key(Qt.Key.Key_Escape)
+                self.wait_for_dismissal()
+                self.profiles.confirmImport()
+                self.assertFalse(self.profiles.busy)
+                self.assertFalse(self.catalog)
+        self.control("confirmProfileTransfer").click()
+        self.wait_for_profiles()
+        self.wait_for_dismissal()
+        self.assertIsNone(self.profiles.property("session"))
+        self.key(Qt.Key.Key_Return)
+        self.wait_for_profiles()
+        self.assertEqual(self.session.profile_id, self.catalog["North"])
+
+    def test_desktop_profiles_are_reviewed_individually_before_session_selection(self) -> None:
+        directory = Path(self.enterContext(TemporaryDirectory()))
+        first = directory / "First #1.SOLINPROFILE"
+        second = directory / "Second.solinprofile"
+        playlist = directory / "Songs.solinplaylist"
+        export_native_playlist({"name": "Songs", "items": []}, playlist)
+        with closing(ProfileRepository(directory / "source.sqlite3")) as source:
+            source.export_profile(source.create("First"), first)
+            source.export_profile(source.create("Second"), second)
+        router = owned(self, FileOpen(self.app))
+        self.addCleanup(router.close)
+        self.assertTrue(router.enqueue((str(playlist), str(first), str(second))))
+        self.create_window(names=(), file_open=router)
+        self.activate_window()
+        self.assertTrue(wait_until(self.profiles.importReady, lambda: self.window.property("popupBlocking")))
+        review = self.opened("profileReview")
+        self.assertEqual(review.property("profileName"), "First")
+        self.assertFalse(self.catalog)
+        self.key(Qt.Key.Key_Escape)
+        self.assertTrue(
+            wait_until(self.profiles.importReady, lambda: review.property("profileName") == "Second")
+        )
+        self.opened("profileReview")
+        self.assertFalse(self.catalog)
+        self.control("confirmProfileTransfer").click()
+        self.wait_for_profiles()
+        self.wait_for_dismissal()
+        self.assertEqual(set(self.catalog), {"Second"})
+        self.assertIsNone(self.profiles.property("session"))
+        self.profiles.activate(self.catalog["Second"])
+        self.wait_for_profiles()
+        active = self.session
+        playlists = require_type(active.property("playlists"), Playlists)
+        self.assertTrue(wait_until(playlists.saved, lambda: bool(playlists.items)))
+        self.assertEqual([entry.name for entry in playlists.items.values()], ["Songs"])
+        self.assertTrue(router.enqueue((str(first),)))
+        self.assertTrue(
+            wait_until(self.profiles.importReady, lambda: review.property("profileName") == "First")
+        )
+        self.opened("profileReview")
+        self.control("confirmProfileTransfer").click()
+        self.wait_for_profiles()
+        self.assertIs(self.session, active)
+        self.assertEqual(set(self.catalog), {"First", "Second"})
+
+    def test_invalid_profile_returns_to_manage_without_legacy_import_actions(self) -> None:
+        self.create_window(names=("East", "West"))
+        self.activate_window()
+        qml(self.workspace).manageRequested.emit()
+        manager = self.opened("profileManager")
+        path = self.database.parent / "Invalid.solinprofile"
+        path.write_bytes(b"broken")
+        picker = self.file_picker("profileImport")
+        self.control("manageImport").click()
+        with self.assertLogs("solin.features.profiles.worker"):
+            self.select_file(picker, path)
+        failure = self.opened("profileFailure")
+        self.assertEqual(failure.property("reason"), "profileRead")
+        self.assertFalse(self.control("skipProfileImport").isVisible())
+        self.assertFalse(self.control("profileReview").property("visible"))
+        self.key(Qt.Key.Key_Escape)
+        self.assertTrue(wait_until(failure.closed, lambda: not failure.property("visible")))
+        self.assertTrue(manager.property("activeFocus"))
+        self.assertEqual(set(self.catalog), {"East", "West"})
 
     def test_flyout_dismissal_and_switch_confirmation_keep_selection(self) -> None:
         self.open_second_profile()

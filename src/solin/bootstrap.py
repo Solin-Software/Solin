@@ -24,6 +24,7 @@ from .features.meetings.lookup import MeetingLookup
 from .features.profiles.controller import ProfileController
 from .features.profiles.legacy import LegacySource
 from .features.profiles.media_controls import ProfileMediaControls
+from .features.profiles.transfer import EXTENSION as PROFILE_EXTENSION
 from .features.profiles.window import ProfileWindow
 from .features.zoom.protocol import ZOOM_AUTOMATION_ARGUMENT
 from .platform import media_controls
@@ -104,9 +105,13 @@ def create_engine(
 
         def bind_files() -> None:
             session = profiles.property("session")
-            file_open.bind(
-                (lambda paths: session.open_files(paths)) if session and not profiles.busy else None
-            )
+            if profiles.busy:
+                file_open.bind(None)
+            else:
+                file_open.bind(
+                    session.open_files if session else None,
+                    documents={PROFILE_EXTENSION: profiles.inspectProfile},
+                )
 
         profiles.busyChanged.connect(bind_files)
         profiles.closeReady.connect(file_open.close)
@@ -118,6 +123,7 @@ def create_engine(
             "distribution": delivery,
             "frame": frame,
             "profiles": profiles,
+            "fileOpen": file_open,
             "meetingLookup": MeetingLookup(parent=engine),
             "shortcutKeys": shortcuts,
             "backSequences": shortcuts.back_sequences,
@@ -206,7 +212,7 @@ def main() -> int:
         action="store_true",
         help="Check the previous profile registry again for profiles not yet imported",
     )
-    parser.add_argument("files", nargs="*", help="Open files in the active profile")
+    parser.add_argument("files", nargs="*", help="Review profile imports or open files in the active profile")
     options = parser.parse_intermixed_args(app.arguments()[1:])
     paths = arguments(options.files)
     directory = _storage(app)

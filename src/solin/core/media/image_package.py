@@ -4,7 +4,7 @@ import io
 import json
 import os
 import stat
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from contextlib import ExitStack
 from dataclasses import dataclass
 from hashlib import sha256
@@ -81,15 +81,23 @@ class ImagePackage[T]:
         return names
 
     def write(
-        self, item: T, path: Path, assets: Path, stop: Event, *, protected: Iterable[Path] = ()
+        self,
+        item: T,
+        path: Path,
+        assets: Path | Mapping[str, Path],
+        stop: Event,
+        *,
+        protected: Iterable[Path] = (),
     ) -> None:
         """Replace the destination only after all bytes have been validated and flushed."""
         _check(stop)
         names = self._names(item)
-        if names:
-            managed_images.check_directory(assets)
+        # A package can combine several independent, content-addressed libraries.
+        sources = {name: (assets if isinstance(assets, Path) else assets[name]) / name for name in names}
+        for directory in {source.parent for source in sources.values()}:
+            managed_images.check_directory(directory)
         if path.exists():
-            for original in chain(protected, (assets / name for name in names)):
+            for original in chain(protected, sources.values()):
                 if original.exists() and original.samefile(path):
                     raise ValueError("Destination would overwrite artwork")
         manifest = json.dumps(
@@ -105,9 +113,8 @@ class ImagePackage[T]:
             with ZipFile(stream, "w") as archive:
                 archive.writestr("mimetype", self.mime)
                 archive.writestr("manifest.json", manifest)
-                for name in names:
+                for name, source in sources.items():
                     _check(stop)
-                    source = assets / name
                     info = source.lstat()
                     if not stat.S_ISREG(info.st_mode):
                         raise ValueError("Unsafe image path")

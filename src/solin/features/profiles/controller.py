@@ -3,7 +3,7 @@
 from concurrent.futures import Future
 from pathlib import Path
 
-from PySide6.QtCore import Property, QCollator, QLocale, QObject, Qt, QTimer, Signal, Slot
+from PySide6.QtCore import Property, QCollator, QLocale, QObject, Qt, QTimer, QUrl, Signal, Slot
 
 from solin.core.jw.language_catalog import LanguageCatalog
 
@@ -30,6 +30,9 @@ class ProfileController(QObject):
     succeeded = Signal(str, arguments=["action"])
     failed = Signal(str, arguments=["reason"])
     closeReady = Signal()
+    importReady = Signal(str, list, arguments=["name", "skipped"])
+    profileImported = Signal(str, str, arguments=["key", "name"])
+    profileExported = Signal()
 
     def __init__(
         self,
@@ -47,6 +50,7 @@ class ProfileController(QObject):
         self._operation: Command | None = None
         self._saving: Future[Result] | None = None
         self._prepared: Result | None = None
+        self._reviewing = False
         self._stopped = False
         self._worker = StorageWorker(database, self, legacy=legacy)
         self._worker.completed.connect(self._completed)
@@ -161,6 +165,25 @@ class ProfileController(QObject):
     def remove(self, key: str) -> None:
         self._begin(Command("remove", key))
 
+    @Slot(str, QUrl)
+    def exportProfile(self, key: str, file: QUrl) -> None:
+        self._begin(Command("profileWrite", key, path=Path(file.toLocalFile())))
+
+    @Slot(QUrl)
+    def inspectProfile(self, file: QUrl) -> None:
+        self._begin(Command("profileRead", path=Path(file.toLocalFile())))
+
+    @Slot()
+    def confirmImport(self) -> None:
+        if self._reviewing:
+            self._begin(Command("profileImport"))
+
+    @Slot()
+    def cancelImport(self) -> None:
+        if self._reviewing and not self._stopped:
+            self._reviewing = False
+            self._worker.submit(Command("cancelImport"))
+
     @Slot(result=bool)
     def requestClose(self) -> bool:
         if self.busy:
@@ -177,7 +200,13 @@ class ProfileController(QObject):
     def _begin(self, command: Command) -> None:
         if self.busy or self._stopped:
             return
-        if self._session and command.replaces_session(self._session.profile_id):
+        # A failed close returns to the open review. Final shutdown disposes its copy.
+        if command.action not in ("profileImport", "close"):
+            self.cancelImport()
+        if self._session and (
+            command.replaces_session(self._session.profile_id)
+            or (command.action == "profileWrite" and command.profile_id == self.activeId)
+        ):
             self.checkpointRequested.emit()
         self._operation = command
         if self._session:
@@ -204,6 +233,8 @@ class ProfileController(QObject):
             if self._operation.action == "close":
                 self._retire(Result(self._operation))
             else:
+                if self._operation.action == "profileImport":
+                    self._reviewing = False
                 self._worker.submit(self._operation)
 
     @Slot(bool)
@@ -229,6 +260,9 @@ class ProfileController(QObject):
 
     def _release(self, *, retired: bool = False) -> None:
         if self._operation is not None:
+            if self._operation.action == "profileImport" and self._reviewing:
+                # The review was accepted, but a pending edit failed before submission.
+                self.cancelImport()
             session = self._session if not retired else None
             if session:
                 session.freeze(False)
@@ -243,6 +277,8 @@ class ProfileController(QObject):
         if self._stopped:
             return
         command = result.command
+        if command.action == "cancelImport":
+            return
         if command.action == "save":
             self._saving = None
             if not result.error:
@@ -328,10 +364,17 @@ class ProfileController(QObject):
             self._catalog[result.selected or command.profile_id] = command.name
         if self._session and command.action == "rename" and command.profile_id == self._session.profile_id:
             self._session.rename(command.name)
-        if command.action != "open":
+        if command.action not in ("open", "profileRead", "profileWrite"):
             self.catalogChanged.emit()
+        self._reviewing = command.action == "profileRead"
         self._release()
         self.succeeded.emit(command.action)
+        if result.preview and self._reviewing:
+            self.importReady.emit(result.preview.name, list(result.preview.skipped))
+        elif command.action == "profileImport":
+            self.profileImported.emit(command.profile_id, command.name)
+        elif command.action == "profileWrite":
+            self.profileExported.emit()
 
     @Slot()
     def shutdown(self) -> None:

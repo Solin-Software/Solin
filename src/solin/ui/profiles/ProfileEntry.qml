@@ -18,6 +18,7 @@ FocusScope {
     readonly property bool hasHistory: (setup?.details ?? false) || (creating && !first)
     signal chosen(var profile)
     signal manageRequested()
+    signal importRequested()
     signal createRequested()
     signal canceled()
     signal languageChosen(string code)
@@ -59,6 +60,7 @@ FocusScope {
             onLanguageChosen: code => entry.languageChosen(code)
             onThemeChosen: scheme => entry.themeChosen(scheme)
             onCanceled: entry.canceled()
+            onImportRequested: entry.importRequested()
             onSubmitted: (name, values) => entry.submitted(name, values)
         }
     }

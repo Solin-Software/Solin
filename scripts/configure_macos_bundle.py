@@ -14,6 +14,7 @@ _DOCUMENTS = {
     "playlist": ("solinplaylist", "Solin Playlist"),
     "composition": ("solincomposition", "Solin Composition"),
     "bible-theme": ("solinbibletheme", "Solin Bible theme"),
+    "profile": ("solinprofile", "Solin Profile"),
 }
 
 

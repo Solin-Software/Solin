@@ -135,7 +135,7 @@ install -m 755 "${TEMPLATE_ROOT}/AppRun" "${APPDIR}/AppRun"
 install -m 755 "${TEMPLATE_ROOT}/solin" "${APPDIR}/usr/bin/solin"
 install -m 644 "${TEMPLATE_ROOT}/com.solin.Solin.desktop" \
     "${APPDIR}/usr/share/applications/com.solin.Solin.desktop"
-documents=(playlist composition bible-theme)
+documents=(playlist composition bible-theme profile)
 for document in "${documents[@]}"; do
     mime_icon="application-vnd.solin.${document}+zip"
     install -m 644 "${TEMPLATE_ROOT}/${mime_icon}.xml" \

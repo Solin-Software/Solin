@@ -1,6 +1,6 @@
 eyebrow: User guide
 description: Install Solin, prepare meeting media, time each part and welcome participants to an online room.
-updated: Updated December 31, 2026
+updated: Updated January 1, 2027
 toc_title: On this page
 
 # Solin User Guide
@@ -36,6 +36,10 @@ Automatic downloads are off by default. To prepare this week’s and next week�
 If you enter meeting times when creating the profile, Solin enables background songs before meetings. To change this, go to **Settings → Meetings → Background song**.
 
 In **Settings → General**, set **Interface** for menus and **JW media** for publications and media. You can choose different languages.
+
+To copy settings, select the profile initials, then **Manage profiles → … → Export profile**. The `.solinprofile` file includes saved automations, folder paths and artwork in themes and compositions, including hidden layers. Keep it private. Playlists, playback files and credentials stay on the original computer.
+
+Choose **Import profile** during initial setup or in **Manage profiles**. Only open files you trust. Review any settings Solin will skip, then import a new copy or cancel. Existing profiles stay unchanged.
 
 <!-- callout -->
 

@@ -4772,6 +4772,22 @@
         <translation>취소</translation>
     </message>
     <message>
+        <source>Profile imported</source>
+        <translation>프로필 가져오기 완료</translation>
+    </message>
+    <message>
+        <source>Import profile</source>
+        <translation>프로필 가져오기</translation>
+    </message>
+    <message>
+        <source>Solin profile (*.solinprofile)</source>
+        <translation>Solin 프로필 (*.solinprofile)</translation>
+    </message>
+    <message>
+        <source>Export profile</source>
+        <translation>프로필 내보내기</translation>
+    </message>
+    <message>
         <source>Close Solin?</source>
         <translation>Solin을 닫을까요?</translation>
     </message>
@@ -4842,6 +4858,18 @@
     <message>
         <source>This profile name is already in use.</source>
         <translation>이미 사용 중인 프로필 이름입니다.</translation>
+    </message>
+    <message>
+        <source>Could not read the profile file.</source>
+        <translation>프로필 파일을 읽지 못했습니다.</translation>
+    </message>
+    <message>
+        <source>Could not export the profile.</source>
+        <translation>프로필을 내보내지 못했습니다.</translation>
+    </message>
+    <message>
+        <source>Could not import the profile.</source>
+        <translation>프로필을 가져오지 못했습니다.</translation>
     </message>
     <message>
         <source>Could not import profiles. You can try again or continue without importing.</source>
@@ -4966,6 +4994,17 @@
     <message>
         <source>Cancel</source>
         <translation>취소</translation>
+    </message>
+</context>
+<context>
+    <name>ProfileTransferSummary</name>
+    <message>
+        <source>The file includes theme and composition images, even in hidden layers. Playlists, playback files and credentials are excluded.</source>
+        <translation>파일에는 숨겨진 레이어를 포함한 테마와 디자인의 이미지가 들어 있습니다. 재생 목록, 재생할 파일, 로그인 정보는 포함되지 않습니다.</translation>
+    </message>
+    <message>
+        <source>These settings won’t be imported.</source>
+        <translation>다음 설정은 가져오지 않습니다.</translation>
     </message>
 </context>
 <context>

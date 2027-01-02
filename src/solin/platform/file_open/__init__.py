@@ -38,6 +38,8 @@ class FileOpen(QObject):
         self._app = app
         self._tasks = Tasks(self, concurrency=1)
         self._receiver: Callable[[tuple[str, ...]], None] | None = None
+        self._documents: dict[str, Callable[[QUrl], None]] = {}
+        self._blocked = False
         self._batches: deque[dict[str, None]] = deque()
         self._window: QWindow | None = None
         self._activate = False
@@ -50,10 +52,41 @@ class FileOpen(QObject):
         self._window = window
         self._timer.start(0)
 
-    def bind(self, receiver: Callable[[tuple[str, ...]], None] | None) -> None:
+    def bind(
+        self,
+        receiver: Callable[[tuple[str, ...]], None] | None,
+        *,
+        documents: dict[str, Callable[[QUrl], None]] | None = None,
+    ) -> None:
         self._receiver = receiver
-        if receiver and self._batches:
+        self._documents = documents or {}
+        if (receiver or documents) and self._batches:
             self._timer.start(0)
+
+    @Slot(bool)
+    def setBlocked(self, blocked: bool) -> None:
+        self._blocked = blocked
+        if not blocked and self._batches and not self._closed:
+            self._timer.start(0)
+
+    def _document(self, path: str) -> Callable[[QUrl], None] | None:
+        if self._documents and os.path.isabs(path):
+            return self._documents.get(os.path.splitext(path)[1].lower())
+        return None
+
+    def _take(self) -> tuple[str, ...]:
+        # Individual documents can open before a session exists. Preserve the rest
+        # of each selection as a batch for the session that eventually receives it.
+        for index, batch in enumerate(self._batches):
+            for path in batch:
+                if self._document(path):
+                    del batch[path]
+                    if not batch:
+                        del self._batches[index]
+                    return (path,)
+            if self._receiver:
+                return tuple(self._batches.popleft())
+        return ()
 
     def enqueue(self, paths: tuple[str, ...], *, native: bool = False) -> bool:
         if self._closed:
@@ -93,9 +126,10 @@ class FileOpen(QObject):
                 window.show()
             window.raise_()
             window.requestActivate()
-        if not self._receiver or not self._batches or self._tasks.running:
+        if self._blocked or self._tasks.running or not (self._receiver or self._documents):
             return
-        paths = tuple(self._batches.popleft())
+        if not (paths := self._take()):
+            return
         self._tasks.start(
             lambda stop: tuple(
                 path
@@ -107,11 +141,14 @@ class FileOpen(QObject):
 
     def _deliver(self, paths: tuple[str, ...] | None) -> None:
         if paths and not self._closed:
-            if not self._receiver:
-                self._batches.appendleft(dict.fromkeys(paths))
-                return
+            document = self._document(paths[0]) if len(paths) == 1 else None
             try:
-                self._receiver(paths)
+                if self._blocked or not (document or self._receiver):
+                    self._batches.appendleft(dict.fromkeys(paths))
+                elif document:
+                    document(QUrl.fromLocalFile(paths[0]))
+                elif self._receiver:
+                    self._receiver(paths)
             except Exception:  # noqa: BLE001 - isolate failed session requests at the Qt boundary.
                 getLogger(__name__).exception("Could not open files in this session")
         if self._batches and not self._closed:
@@ -125,6 +162,7 @@ class FileOpen(QObject):
         self._app.removeEventFilter(self)
         self._timer.stop()
         self._receiver = None
+        self._documents = {}
         self._window = None
         self._batches.clear()
         self._tasks.shutdown()

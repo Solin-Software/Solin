@@ -4782,6 +4782,22 @@
         <translation>Abbrechen</translation>
     </message>
     <message>
+        <source>Profile imported</source>
+        <translation>Profil importiert</translation>
+    </message>
+    <message>
+        <source>Import profile</source>
+        <translation>Profil importieren</translation>
+    </message>
+    <message>
+        <source>Solin profile (*.solinprofile)</source>
+        <translation>Solin-Profil (*.solinprofile)</translation>
+    </message>
+    <message>
+        <source>Export profile</source>
+        <translation>Profil exportieren</translation>
+    </message>
+    <message>
         <source>Close Solin?</source>
         <translation>Solin schließen?</translation>
     </message>
@@ -4852,6 +4868,18 @@
     <message>
         <source>This profile name is already in use.</source>
         <translation>Dieser Profilname wird bereits verwendet.</translation>
+    </message>
+    <message>
+        <source>Could not read the profile file.</source>
+        <translation>Die Profildatei konnte nicht gelesen werden.</translation>
+    </message>
+    <message>
+        <source>Could not export the profile.</source>
+        <translation>Das Profil konnte nicht exportiert werden.</translation>
+    </message>
+    <message>
+        <source>Could not import the profile.</source>
+        <translation>Das Profil konnte nicht importiert werden.</translation>
     </message>
     <message>
         <source>Could not import profiles. You can try again or continue without importing.</source>
@@ -4976,6 +5004,17 @@
     <message>
         <source>Cancel</source>
         <translation>Abbrechen</translation>
+    </message>
+</context>
+<context>
+    <name>ProfileTransferSummary</name>
+    <message>
+        <source>The file includes theme and composition images, even in hidden layers. Playlists, playback files and credentials are excluded.</source>
+        <translation>Die Datei enthält Bilder aus Designs und Kompositionen, auch aus ausgeblendeten Ebenen. Playlists, Wiedergabedateien und Zugangsdaten sind nicht enthalten.</translation>
+    </message>
+    <message>
+        <source>These settings won’t be imported.</source>
+        <translation>Diese Einstellungen werden nicht importiert.</translation>
     </message>
 </context>
 <context>

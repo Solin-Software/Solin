@@ -4782,6 +4782,22 @@
         <translation>Ghairi</translation>
     </message>
     <message>
+        <source>Profile imported</source>
+        <translation>Wasifu umeingizwa</translation>
+    </message>
+    <message>
+        <source>Import profile</source>
+        <translation>Ingiza wasifu</translation>
+    </message>
+    <message>
+        <source>Solin profile (*.solinprofile)</source>
+        <translation>Wasifu wa Solin (*.solinprofile)</translation>
+    </message>
+    <message>
+        <source>Export profile</source>
+        <translation>Hamisha wasifu</translation>
+    </message>
+    <message>
         <source>Close Solin?</source>
         <translation>Ungependa kufunga Solin?</translation>
     </message>
@@ -4852,6 +4868,18 @@
     <message>
         <source>This profile name is already in use.</source>
         <translation>Jina hili la wasifu tayari linatumiwa.</translation>
+    </message>
+    <message>
+        <source>Could not read the profile file.</source>
+        <translation>Imeshindwa kusoma faili ya wasifu.</translation>
+    </message>
+    <message>
+        <source>Could not export the profile.</source>
+        <translation>Imeshindwa kuhamisha wasifu.</translation>
+    </message>
+    <message>
+        <source>Could not import the profile.</source>
+        <translation>Imeshindwa kuingiza wasifu.</translation>
     </message>
     <message>
         <source>Could not import profiles. You can try again or continue without importing.</source>
@@ -4976,6 +5004,17 @@
     <message>
         <source>Cancel</source>
         <translation>Ghairi</translation>
+    </message>
+</context>
+<context>
+    <name>ProfileTransferSummary</name>
+    <message>
+        <source>The file includes theme and composition images, even in hidden layers. Playlists, playback files and credentials are excluded.</source>
+        <translation>Faili ina picha za mandhari na miundo, hata katika safu zilizofichwa. Orodha za kucheza, faili za kucheza na maelezo ya kuingia hazijajumuishwa.</translation>
+    </message>
+    <message>
+        <source>These settings won’t be imported.</source>
+        <translation>Mipangilio hii haitaingizwa.</translation>
     </message>
 </context>
 <context>

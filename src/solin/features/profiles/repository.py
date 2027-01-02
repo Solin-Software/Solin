@@ -9,6 +9,7 @@ from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import astuple, dataclass, fields, replace
 from pathlib import Path
+from threading import Event
 from typing import NamedTuple
 from uuid import UUID, uuid4
 
@@ -38,7 +39,7 @@ from ..scenes.legacy import (
 from ..scenes.store import credential_references
 from ..timer import operations as timers
 from ..timer.legacy import LegacyTimer, read_timer_source
-from . import automation, obs, remote, room
+from . import automation, obs, remote, room, transfer
 from .legacy import LegacyProfile, LegacyRegistry, read_automation, read_obs
 from .model import (
     BIBLE_DEFAULT_REFERENCE,
@@ -292,11 +293,19 @@ def _write_preferences(
 class ProfileRepository:
     """Own one lazy connection and read each multi-table snapshot in one transaction."""
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, *, stop: Event | None = None) -> None:
         self._path = path
+        self._stop = stop or Event()
+        self._staging = ExitStack()
+        self._pending: transfer.ImportPlan | None = None
         self._connection: sqlite3.Connection | None = None
 
     def close(self) -> None:
+        self.cancel_import()
+        self.reset_connection()
+
+    def reset_connection(self) -> None:
+        """Reopen SQLite on the next request without discarding a staged profile."""
         if self._connection is not None:
             self._connection.close()
             self._connection = None
@@ -370,53 +379,57 @@ class ProfileRepository:
     def load(self, profile_id: str) -> ProfileData:
         with self._db as db:
             db.execute("BEGIN")
-            key = (profile_id,)
-            row = db.execute(f"SELECT {_OPTIONS} FROM profiles WHERE id = ?", key).fetchone()
-            if row is None:
-                raise KeyError(profile_id)
-            values = dict(zip(_OPTION_COLUMNS, row, strict=True))
-            # Omit untouched nullable settings so the snapshot supplies their defaults.
-            for name in _NULLABLE_OPTIONS:
-                if values[name] is None:
-                    del values[name]
-            for flag in _OPTION_FLAGS:
-                if flag in values:
-                    values[flag] = _boolean(values[flag])
-            options = Options(**values)
-            code, access = remote.load(db, profile_id)
-            room_settings = room.load(db, profile_id)
-            zoom_values = {
-                setting: value if setting == "dock" else _boolean(value)
-                for setting, value in db.execute(
-                    "SELECT setting, value FROM zoom_preferences WHERE profile_id = ?", key
-                )
-            }
-            song_values = {
-                setting: _boolean(value) if setting == "enabled" else value
-                for setting, value in db.execute(
-                    "SELECT setting, value FROM background_song_preferences WHERE profile_id = ?", key
-                )
-            }
-            schedule = _schedule(db.execute(f"SELECT {_SCHEDULE} FROM schedules WHERE profile_id = ?", key))
-            allocations = tuple(
-                db.execute("SELECT screen_key, owner FROM monitor_allocations WHERE profile_id = ?", key)
-            )
-            fonts = tuple(
-                BibleFont(theme, family, scale, reference=reference)
-                for theme, family, scale, reference in db.execute(
-                    "SELECT theme, family, scale, reference FROM bible_fonts WHERE profile_id = ?", key
-                )
-            )
-            controls = automation.load(db, profile_id)
+            data = self._read(db, profile_id)
             connection = obs.read(db, profile_id)
-            placement = db.execute(
-                "SELECT screen,x,y,width,height,state FROM window_placements WHERE profile_id=?", key
-            ).fetchone()
+        return replace(data, obs=obs.resolve(profile_id, connection)) if connection else data
+
+    @staticmethod
+    def _read(db: sqlite3.Connection, profile_id: str) -> ProfileData:
+        key = (profile_id,)
+        row = db.execute(f"SELECT {_OPTIONS} FROM profiles WHERE id = ?", key).fetchone()
+        if row is None:
+            raise KeyError(profile_id)
+        values = dict(zip(_OPTION_COLUMNS, row, strict=True))
+        # Omit untouched nullable settings so the snapshot supplies their defaults.
+        for name in _NULLABLE_OPTIONS:
+            if values[name] is None:
+                del values[name]
+        for flag in _OPTION_FLAGS:
+            if flag in values:
+                values[flag] = _boolean(values[flag])
+        options = Options(**values)
+        code, access = remote.load(db, profile_id)
+        room_settings = room.load(db, profile_id)
+        zoom_values = {
+            setting: value if setting == "dock" else _boolean(value)
+            for setting, value in db.execute(
+                "SELECT setting, value FROM zoom_preferences WHERE profile_id = ?", key
+            )
+        }
+        song_values = {
+            setting: _boolean(value) if setting == "enabled" else value
+            for setting, value in db.execute(
+                "SELECT setting, value FROM background_song_preferences WHERE profile_id = ?", key
+            )
+        }
+        schedule = _schedule(db.execute(f"SELECT {_SCHEDULE} FROM schedules WHERE profile_id = ?", key))
+        allocations = tuple(
+            db.execute("SELECT screen_key, owner FROM monitor_allocations WHERE profile_id = ?", key)
+        )
+        fonts = tuple(
+            BibleFont(theme, family, scale, reference=reference)
+            for theme, family, scale, reference in db.execute(
+                "SELECT theme, family, scale, reference FROM bible_fonts WHERE profile_id = ?", key
+            )
+        )
+        controls = automation.load(db, profile_id)
+        placement = db.execute(
+            "SELECT screen,x,y,width,height,state FROM window_placements WHERE profile_id=?", key
+        ).fetchone()
         return ProfileData(
             options,
             schedule,
             automation=controls,
-            obs=obs.resolve(profile_id, connection),
             window=WindowPlacement(*placement) if placement else None,
             monitor_allocations=allocations,
             bible_fonts=fonts,
@@ -429,14 +442,63 @@ class ProfileRepository:
             else _DEFAULTS.background_song,
         )
 
+    def export_profile(self, key: str, path: Path) -> None:
+        with self._db as db:
+            db.execute("BEGIN")
+            data = self._read(db, key)
+            name = db.execute("SELECT name FROM profiles WHERE id=?", (key,)).fetchone()[0]
+            if connection := obs.read(db, key):
+                # Do not query the credential vault or start passwordless access on the destination.
+                if connection.reference:
+                    connection = connection._replace(reference="", enabled=0)
+                data = replace(data, obs=obs.resolve(key, connection))
+            record = transfer.snapshot(db, key, name, data)
+        transfer.write(self._path, key, path, record, self._stop)
+
+    def inspect_profile(self, path: Path) -> transfer.Preview:
+        self.cancel_import()
+        with ExitStack() as staging:
+            plan = staging.enter_context(transfer.stage(path, self._stop))
+            name = _available_name(
+                normalize_name(plan.preview.name), {name_key(n) for n in self.load_catalog().values()}
+            )
+            preview = replace(plan.preview, name=name)
+            self._pending = replace(plan, preview=preview)
+            self._staging = staging.pop_all()
+        return preview
+
+    def cancel_import(self) -> None:
+        self._pending = None
+        self._staging.close()
+
+    def confirm_import(self) -> tuple[str, str]:
+        plan, self._pending = self._pending, None
+        if plan is None:
+            raise ValueError("No pending profile import")
+        with self._staging, ExitStack() as rollback:
+            key = str(uuid4())
+            plan.install(self._path, key, rollback, self._stop)
+            if self._stop.is_set():
+                raise InterruptedError
+            name = plan.preview.name
+            with self._create(key, name, plan.data) as db:
+                plan.apply(db, key)
+            rollback.pop_all()
+        return key, name
+
     def create(self, name: str, data: ProfileData = _DEFAULTS) -> str:
         key = str(uuid4())
+        with self._create(key, name, data):
+            return key
+
+    @contextmanager
+    def _create(self, key: str, name: str, data: ProfileData) -> Iterator[sqlite3.Connection]:
         changes = Changes(_DEFAULTS, data)
         with self._edit(key, changes) as db:
             self._insert(db, key, name, data)
             remote.allocate(db, key)
             self._write_details(db, key, changes)
-            return key
+            yield db
 
     @staticmethod
     def _insert(db: sqlite3.Connection, profile_id: str, name: str, data: ProfileData) -> None:
