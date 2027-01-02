@@ -10,7 +10,7 @@ from zipfile import ZipFile
 
 import pytest
 from PySide6.QtCore import QObject
-from PySide6.QtGui import QImage
+from PySide6.QtGui import QGuiApplication, QImage
 
 from solin.core.cameras import vault
 from solin.core.hosted_meeting.settings import RoomSettings
@@ -34,6 +34,7 @@ from solin.features.profiles.model import (
 )
 from solin.features.profiles.repository import DuplicateName, ProfileRepository
 from solin.features.profiles.worker import Command, StorageWorker
+from tests.support.qt import dispose
 
 DATA = ProfileData(
     options=Options("pt_BR", 2, 0.35, 1.25, media_language="T", video_quality=720, share_x=15, share_y=22),
@@ -142,13 +143,14 @@ def test_older_profile_uses_current_defaults_and_preserves_explicit_values(archi
 
 def test_worker_recovers_connection_without_losing_reviewed_import(archive, monkeypatch):
     _, path, _ = archive
-    owner = QObject()
-    worker = StorageWorker(path.with_name("destination.sqlite3"), owner)
 
     def fail_read(store, command):
         raise sqlite3.OperationalError
 
     monkeypatch.setattr(ProfileRepository, "panel_groups", fail_read)
+    app = QGuiApplication.instance() or QGuiApplication([])
+    owner = QObject(app)
+    worker = StorageWorker(path.with_name("destination.sqlite3"), owner)
     worker.start()
     try:
         existing = worker.submit(Command("create", name="Local")).result(timeout=5).selected
@@ -162,6 +164,7 @@ def test_worker_recovers_connection_without_losing_reviewed_import(archive, monk
         assert catalog == {existing: "Local", imported.command.profile_id: review.preview.name}
     finally:
         worker.finish()
+        dispose(owner)
 
 
 def test_cancel_failed_inspection_and_name_race_never_reuse_a_pending_copy(archive):
