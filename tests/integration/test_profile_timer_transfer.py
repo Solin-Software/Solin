@@ -119,6 +119,25 @@ def test_timer_transfers_only_the_plan_and_restores_the_selection(database):
     assert store.custom.load_schedule(schedule.id) == running
 
 
+def test_import_preserves_saved_plan_that_exceeds_its_pacing_window(database):
+    db, source, _, path = database
+    timer = TimerStore(db, source)
+    schedule = plan()
+    schedule.pacing_window = PacingWindow("10:00", "10:01")
+    timer.custom.save_schedule(schedule)
+    timer.custom.save_selection(schedule.id)
+    timer.set_timer_visible(False)
+    package = path.with_suffix(".solinprofile")
+    with closing(ProfileRepository(path)) as profiles:
+        profiles.export_profile(source, package)
+        assert not profiles.inspect_profile(package).skipped
+        key, _ = profiles.confirm_import()
+    restored = TimerStore(db, key)
+    assert restored.custom.load_selection() == schedule.id
+    assert restored.custom.load_schedule(schedule.id) == schedule
+    assert not restored.get_timer_visible()
+
+
 def test_later_section_failure_rolls_back_preferences_without_custom_schedules(database):
     db, source, target, _ = database
     TimerStore(db, source).set_timer_visible(False)
@@ -190,7 +209,7 @@ def timer_document(tmp_path_factory: pytest.TempPathFactory) -> str:
         (("schedules", 0, "entries", 0, "parts"), [None]),
         (("schedules", 0, "entries", 1, "state"), "stopped"),
         (("schedules", 0, "entries", 1, "planned_seconds"), True),
-        (("schedules", 0, "entries", 1, "planned_seconds"), 1200),
+        (("schedules", 0, "entries", 1, "planned_seconds"), -1),
         (("schedules", 0, "pacing_window"), {"start_epoch": 100, "end_epoch": 3701}),
         (("schedules", 0, "pacing_window", "transitions", "before_parts"), {"missing": 10}),
     ],

@@ -9,6 +9,7 @@ from threading import Event
 from zipfile import ZipFile
 
 import pytest
+from PySide6.QtCore import QObject
 from PySide6.QtGui import QImage
 
 from solin.core.cameras import vault
@@ -20,6 +21,7 @@ from solin.features.bible.projection.storage import PersonalTheme, ThemeReposito
 from solin.features.bible.projection.themes import THEMES
 from solin.features.compositions.model import Document, Layer, Preset
 from solin.features.compositions.repository import Library, Repository
+from solin.features.media_panel.storage import GroupCommand
 from solin.features.meetings.model import Meeting, Schedule
 from solin.features.obs.model import ObsSettings
 from solin.features.profiles.model import (
@@ -31,6 +33,7 @@ from solin.features.profiles.model import (
     ZoomOptions,
 )
 from solin.features.profiles.repository import DuplicateName, ProfileRepository
+from solin.features.profiles.worker import Command, StorageWorker
 
 DATA = ProfileData(
     options=Options("pt_BR", 2, 0.35, 1.25, media_language="T", video_quality=720, share_x=15, share_y=22),
@@ -135,6 +138,30 @@ def test_older_profile_uses_current_defaults_and_preserves_explicit_values(archi
         assert not preview.skipped
         key, _ = destination.confirm_import()
         assert destination.load(key) == ProfileData(options=Options(theme=1, volume=0))
+
+
+def test_worker_recovers_connection_without_losing_reviewed_import(archive, monkeypatch):
+    _, path, _ = archive
+    owner = QObject()
+    worker = StorageWorker(path.with_name("destination.sqlite3"), owner)
+
+    def fail_read(store, command):
+        raise sqlite3.OperationalError
+
+    monkeypatch.setattr(ProfileRepository, "panel_groups", fail_read)
+    worker.start()
+    try:
+        existing = worker.submit(Command("create", name="Local")).result(timeout=5).selected
+        review = worker.submit(Command("profileRead", path=path)).result(timeout=5)
+        assert review.preview is not None
+        path.unlink()
+        worker.submit_panel_groups(GroupCommand(existing, "meeting:1"))
+        imported = worker.submit(Command("profileImport")).result(timeout=5)
+        assert not imported.error
+        catalog = worker.submit(Command("leave")).result(timeout=5).catalog
+        assert catalog == {existing: "Local", imported.command.profile_id: review.preview.name}
+    finally:
+        worker.finish()
 
 
 def test_cancel_failed_inspection_and_name_race_never_reuse_a_pending_copy(archive):

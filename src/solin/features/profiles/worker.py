@@ -162,7 +162,7 @@ class StorageWorker(QThread):
                     except Exception:
                         # The panel falls back to the state of the tree.
                         getLogger(__name__).exception("Media panel operation failed")
-                        store.close()
+                        store.reset_connection()
                         groups = GroupResult(request)
                     self.panelGroupsCompleted.emit(groups)
                     del groups, request
@@ -174,7 +174,7 @@ class StorageWorker(QThread):
                         timer = TimerResult(request, error=exc.code)
                     except Exception:
                         getLogger(__name__).exception("Timer operation failed")
-                        store.close()
+                        store.reset_connection()
                         timer = TimerResult(request, error="storage")
                     self.timerCompleted.emit(timer)
                     del timer, request
@@ -194,7 +194,7 @@ class StorageWorker(QThread):
                         meeting = store.meeting(request)
                     except Exception:
                         getLogger(__name__).exception("Meeting operation failed")
-                        store.close()
+                        store.reset_connection()
                         meeting = MeetingResult(request, error=True)
                     finally:
                         if request.lease:
@@ -207,7 +207,7 @@ class StorageWorker(QThread):
                         tree = perform(request, store.tree)
                     except Exception:
                         getLogger(__name__).exception("Media tree operation failed")
-                        store.close()
+                        store.reset_connection()
                         tree = Receipt(request, error="storage")
                     self.treeCompleted.emit(tree)
                     del tree, request
@@ -235,7 +235,7 @@ class StorageWorker(QThread):
                 except Exception:
                     # Complete every receipt even if a storage adapter fails unexpectedly.
                     getLogger(__name__).exception("Profile operation failed: %s", command.action)
-                    store.close()
+                    store.reset_connection()
                     reason = "import" if importing else "storage"
                     if command.action in ("profileRead", "profileWrite", "profileImport"):
                         reason = command.action

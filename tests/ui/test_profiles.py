@@ -609,6 +609,35 @@ class ProfileTests(WindowTestCase):
         self.assertEqual(exported.count(), 0)
         self.assertEqual(path.read_bytes(), b"previous export")
 
+    def test_failed_close_keeps_the_reviewed_profile_available_for_confirmation(self) -> None:
+        self.create_window()
+        self.activate_window()
+        path = self.database.with_suffix(".solinprofile")
+        active = self.session
+        with closing(ProfileRepository(self.database)) as store:
+            store.export_profile(active.profile_id, path)
+        self.profiles.inspectProfile(QUrl.fromLocalFile(str(path)))
+        self.wait_for_profiles()
+        review = self.opened("profileReview")
+        name = review.property("profileName")
+        with (
+            self.assertLogs("solin.features.profiles.worker"),
+            patch.object(ProfileRepository, "update", side_effect=OSError),
+        ):
+            active.settings.setVolume(0.33)
+            self.assertFalse(self.window.close())
+            self.wait_for_profiles()
+        failure = self.opened("profileFailure")
+        self.assertEqual(failure.property("reason"), "close")
+        self.key(Qt.Key.Key_Escape)
+        self.assertTrue(wait_until(failure.closed, lambda: not failure.property("visible")))
+        self.assertTrue(review.property("opened"))
+        self.control("confirmProfileTransfer").click()
+        self.wait_for_profiles()
+        self.assertIn(name, self.catalog)
+        self.assertIs(self.session, active)
+        self.assertFalse(active.settings.pending)
+
     def test_first_import_previews_omissions_and_waits_for_explicit_selection(self) -> None:
         self.create_window(names=())
         self.activate_window()

@@ -200,9 +200,8 @@ class ProfileController(QObject):
     def _begin(self, command: Command) -> None:
         if self.busy or self._stopped:
             return
-        if command.action == "profileImport":
-            self._reviewing = False
-        else:
+        # A failed close returns to the open review. Final shutdown disposes its copy.
+        if command.action not in ("profileImport", "close"):
             self.cancelImport()
         if self._session and (
             command.replaces_session(self._session.profile_id)
@@ -234,6 +233,8 @@ class ProfileController(QObject):
             if self._operation.action == "close":
                 self._retire(Result(self._operation))
             else:
+                if self._operation.action == "profileImport":
+                    self._reviewing = False
                 self._worker.submit(self._operation)
 
     @Slot(bool)
@@ -259,6 +260,9 @@ class ProfileController(QObject):
 
     def _release(self, *, retired: bool = False) -> None:
         if self._operation is not None:
+            if self._operation.action == "profileImport" and self._reviewing:
+                # The review was accepted, but a pending edit failed before submission.
+                self.cancelImport()
             session = self._session if not retired else None
             if session:
                 session.freeze(False)

@@ -302,6 +302,10 @@ class ProfileRepository:
 
     def close(self) -> None:
         self.cancel_import()
+        self.reset_connection()
+
+    def reset_connection(self) -> None:
+        """Reopen SQLite on the next request without discarding a staged profile."""
         if self._connection is not None:
             self._connection.close()
             self._connection = None

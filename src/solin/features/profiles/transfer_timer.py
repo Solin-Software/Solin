@@ -108,14 +108,13 @@ def _schedule(data: dict) -> CustomTimerSchedule:
         not isinstance(window_data, dict) or not {"start_time", "end_time"} <= window_data.keys()
     ):
         raise ValueError("Expected a date-independent timer window")
+    # Saved plans can exceed their window. The editor enforces the budget on changes.
     schedule = CustomTimerSchedule.from_dict(dict(data, revision=0))
     window = schedule.pacing_window
     if window:
         parts = {part.id for part in schedule.iter_parts()}
         if any(key not in parts for key, _ in window.transitions.before_part_seconds):
             raise ValueError("Unknown timer transition target")
-        if schedule.planned_total_seconds() > window.duration_seconds:
-            raise ValueError("Timer parts exceed the planned window")
     return schedule
 
 
