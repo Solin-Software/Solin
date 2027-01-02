@@ -17,14 +17,18 @@ from PySide6.QtWidgets import QFileDialog
 from solin.features.meetings import lookup
 from solin.features.meetings.storage import MeetingCommand, MeetingResult
 from solin.features.playback.presenter import Playback
+from solin.features.playlists.presenter import Playlists
+from solin.features.playlists.transfer import export_native_playlist
 from solin.features.profiles.legacy import LegacySource
 from solin.features.profiles.model import Changes, Options, ProfileData, WindowPlacement
 from solin.features.profiles.repository import ProfileRepository
 from solin.features.profiles.session import ProfileSession
 from solin.features.profiles.worker import StorageWorker
+from solin.platform.file_open import FileOpen
 from tests.support.network import Network
 from tests.support.playback import Transport, simulate_playback, start_playback, tracks
 from tests.support.qml import qml, require_type
+from tests.support.qt import owned
 from tests.support.signals import wait_for_signal, wait_until
 from tests.support.window_case import WindowTestCase
 from tests.ui.playlist import open_playlist
@@ -647,6 +651,51 @@ class ProfileTests(WindowTestCase):
         self.key(Qt.Key.Key_Return)
         self.wait_for_profiles()
         self.assertEqual(self.session.profile_id, self.catalog["North"])
+
+    def test_desktop_profiles_are_reviewed_individually_before_session_selection(self) -> None:
+        directory = Path(self.enterContext(TemporaryDirectory()))
+        first = directory / "First #1.SOLINPROFILE"
+        second = directory / "Second.solinprofile"
+        playlist = directory / "Songs.solinplaylist"
+        export_native_playlist({"name": "Songs", "items": []}, playlist)
+        with closing(ProfileRepository(directory / "source.sqlite3")) as source:
+            source.export_profile(source.create("First"), first)
+            source.export_profile(source.create("Second"), second)
+        router = owned(self, FileOpen(self.app))
+        self.addCleanup(router.close)
+        self.assertTrue(router.enqueue((str(playlist), str(first), str(second))))
+        self.create_window(names=(), file_open=router)
+        self.activate_window()
+        self.assertTrue(wait_until(self.profiles.importReady, lambda: self.window.property("popupBlocking")))
+        review = self.opened("profileReview")
+        self.assertEqual(review.property("profileName"), "First")
+        self.assertFalse(self.catalog)
+        self.key(Qt.Key.Key_Escape)
+        self.assertTrue(
+            wait_until(self.profiles.importReady, lambda: review.property("profileName") == "Second")
+        )
+        self.opened("profileReview")
+        self.assertFalse(self.catalog)
+        self.control("confirmProfileTransfer").click()
+        self.wait_for_profiles()
+        self.wait_for_dismissal()
+        self.assertEqual(set(self.catalog), {"Second"})
+        self.assertIsNone(self.profiles.property("session"))
+        self.profiles.activate(self.catalog["Second"])
+        self.wait_for_profiles()
+        active = self.session
+        playlists = require_type(active.property("playlists"), Playlists)
+        self.assertTrue(wait_until(playlists.saved, lambda: bool(playlists.items)))
+        self.assertEqual([entry.name for entry in playlists.items.values()], ["Songs"])
+        self.assertTrue(router.enqueue((str(first),)))
+        self.assertTrue(
+            wait_until(self.profiles.importReady, lambda: review.property("profileName") == "First")
+        )
+        self.opened("profileReview")
+        self.control("confirmProfileTransfer").click()
+        self.wait_for_profiles()
+        self.assertIs(self.session, active)
+        self.assertEqual(set(self.catalog), {"First", "Second"})
 
     def test_invalid_profile_returns_to_manage_without_legacy_import_actions(self) -> None:
         self.create_window(names=("East", "West"))

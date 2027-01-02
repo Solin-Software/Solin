@@ -11,9 +11,11 @@
 #define MyPlaylistProgId "Solin.Playlist"
 #define MyCompositionProgId "Solin.Composition"
 #define MyBibleThemeProgId "Solin.BibleTheme"
+#define MyProfileProgId  "Solin.Profile"
 #define MyPlaylistMime   "application/vnd.solin.playlist+zip"
 #define MyCompositionMime   "application/vnd.solin.composition+zip"
 #define MyBibleThemeMime    "application/vnd.solin.bible-theme+zip"
+#define MyProfileMime       "application/vnd.solin.profile+zip"
 #ifndef MyDistDir
   #define MyDistDir      "..\..\..\build\main.dist"
 #endif
@@ -203,18 +205,27 @@ Root: HKA; Subkey: "Software\Classes\{#MyBibleThemeProgId}"; ValueType: string; 
 Root: HKA; Subkey: "Software\Classes\{#MyBibleThemeProgId}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\solin\resources\assets\bible-theme.ico,0"
 Root: HKA; Subkey: "Software\Classes\{#MyBibleThemeProgId}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""
 
+Root: HKA; Subkey: "Software\Classes\.solinprofile\OpenWithProgids"; ValueType: string; ValueData: ""; ValueName: "{#MyProfileProgId}"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\{#MyProfileProgId}"; ValueType: string; ValueName: ""; ValueData: "Solin Profile"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\{#MyProfileProgId}"; ValueType: string; ValueName: "FriendlyTypeName"; ValueData: "Solin Profile"
+Root: HKA; Subkey: "Software\Classes\{#MyProfileProgId}"; ValueType: string; ValueName: "Content Type"; ValueData: "{#MyProfileMime}"
+Root: HKA; Subkey: "Software\Classes\{#MyProfileProgId}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\solin\resources\assets\profile.ico,0"
+Root: HKA; Subkey: "Software\Classes\{#MyProfileProgId}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""
+
 Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "{#MyAppName}"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\solin\resources\assets\icon.ico,0"
 Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\SupportedTypes"; ValueType: string; ValueData: ""; ValueName: ".solinplaylist"
 Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\SupportedTypes"; ValueType: string; ValueData: ""; ValueName: ".solincomposition"
 Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\SupportedTypes"; ValueType: string; ValueData: ""; ValueName: ".solinbibletheme"
+Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\SupportedTypes"; ValueType: string; ValueData: ""; ValueName: ".solinprofile"
 Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""
 Root: HKA; Subkey: "Software\Solin\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "{#MyAppName}"; Flags: uninsdeletekey
-Root: HKA; Subkey: "Software\Solin\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "Open Solin playlists, compositions and Bible themes"
+Root: HKA; Subkey: "Software\Solin\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "Open Solin playlists, compositions, Bible themes and profiles"
 Root: HKA; Subkey: "Software\Solin\Capabilities"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: "{app}\solin\resources\assets\icon.ico,0"
 Root: HKA; Subkey: "Software\Solin\Capabilities\FileAssociations"; ValueType: string; ValueName: ".solinplaylist"; ValueData: "{#MyPlaylistProgId}"
 Root: HKA; Subkey: "Software\Solin\Capabilities\FileAssociations"; ValueType: string; ValueName: ".solincomposition"; ValueData: "{#MyCompositionProgId}"
 Root: HKA; Subkey: "Software\Solin\Capabilities\FileAssociations"; ValueType: string; ValueName: ".solinbibletheme"; ValueData: "{#MyBibleThemeProgId}"
+Root: HKA; Subkey: "Software\Solin\Capabilities\FileAssociations"; ValueType: string; ValueName: ".solinprofile"; ValueData: "{#MyProfileProgId}"
 Root: HKA; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "{#MyAppName}"; ValueData: "Software\Solin\Capabilities"; Flags: uninsdeletevalue
 
 

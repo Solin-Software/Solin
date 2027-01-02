@@ -19,6 +19,7 @@
     <mediatype>application/vnd.solin.playlist+zip</mediatype>
     <mediatype>application/vnd.solin.composition+zip</mediatype>
     <mediatype>application/vnd.solin.bible-theme+zip</mediatype>
+    <mediatype>application/vnd.solin.profile+zip</mediatype>
   </provides>
   <releases>
     <release version="@VERSION@" date="@RELEASE_DATE@"/>

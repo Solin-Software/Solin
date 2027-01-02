@@ -17,6 +17,7 @@ Item {
     property list<string> reasons
     property string version
     property Panel activePanel: null
+    readonly property bool pickingFile: importer.visible || exporter.visible
     readonly property bool endingSession: operation === "close" || operation === "install"
         || controller.endsSession(operation, target?.key ?? "")
     function reportError(reason: string, startup: bool) {
@@ -50,6 +51,10 @@ Item {
 
     function importProfile() {
         if (!controller.busy) importer.open()
+    }
+
+    function reviewImport(name: string, skipped: var) {
+        review.begin(name, skipped, "")
     }
 
     function request(action: string) {
@@ -93,9 +98,6 @@ Item {
 
     Connections {
         target: flow.controller
-        function onImportReady(name: string, skipped: var) {
-            review.begin(name, skipped, "")
-        }
         function onProfileImported(key: string, name: string) {
             if (flow.controller.activeId) {
                 manager.open()

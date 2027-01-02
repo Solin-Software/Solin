@@ -23,6 +23,8 @@ from . import transfer_timer as timer
 from . import transfer_visuals as visuals
 from .model import BIBLE_DEFAULT_THEME, BIBLE_THEMES, ProfileData
 
+EXTENSION = ".solinprofile"
+
 
 class _Section(NamedTuple):
     read: Callable[[sqlite3.Connection, str], dict | None]
@@ -121,7 +123,7 @@ def snapshot(db: sqlite3.Connection, key: str, name: str, data: ProfileData) -> 
 
 
 def write(database: Path, key: str, path: Path, record: dict, stop: Event) -> None:
-    if path.suffix.lower() != ".solinprofile" or not path.is_absolute() or path.is_symlink():
+    if path.suffix.lower() != EXTENSION or not path.is_absolute() or path.is_symlink():
         raise ValueError("Invalid profile destination")
     sources = {
         name: directory for directory, names in _artwork(database, key, record["settings"]) for name in names

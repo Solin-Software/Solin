@@ -8,6 +8,7 @@ AppShell {
     id: app
     required property var distribution
     required property var profiles
+    required property var fileOpen
     required property QtObject meetingLookup
     required property QtObject shortcutKeys
     readonly property string systemLanguage: Languages.resolve(Qt.locale().name)
@@ -21,6 +22,8 @@ AppShell {
     locale: Qt.locale(language)
     inputBlocked: profiles.busy
     navigation: host.item
+    readonly property bool fileOpenBlocked: popupBlocking || (dialogs.item as ProfileFlow)?.pickingFile === true
+    onFileOpenBlockedChanged: fileOpen?.setBlocked(fileOpenBlocked)
 
     function applyLanguage(code: string) {
         code = Languages.resolve(code || systemLanguage)
@@ -64,6 +67,9 @@ AppShell {
 
     Connections {
         target: app.profiles
+        function onImportReady(name: string, skipped: var) {
+            app.actions().reviewImport(name, skipped)
+        }
         function onRetiring() {
             if (app.workspace) app.workspace.retiring = true
             host.sourceComponent = null

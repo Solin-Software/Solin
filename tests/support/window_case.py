@@ -15,6 +15,7 @@ from solin.bootstrap import UI, configure_controls, create_engine
 from solin.features.profiles.controller import ProfileController
 from solin.features.profiles.legacy import LegacySource
 from solin.features.profiles.repository import ProfileRepository
+from solin.platform.file_open import FileOpen
 from tests.support.qml import QQmlListReference, qml, require_type
 from tests.support.qt import dispose
 from tests.support.signals import wait_for_signal, wait_until
@@ -71,6 +72,7 @@ class WindowTestCase(unittest.TestCase):
         names: tuple[str, ...] = ("First",),
         database: Path | None = None,
         legacy: LegacySource | None = None,
+        file_open: FileOpen | None = None,
     ) -> None:
         if database is None:
             database = Path(self.enterContext(tempfile.TemporaryDirectory())) / "solin.sqlite3"
@@ -83,7 +85,9 @@ class WindowTestCase(unittest.TestCase):
         self.enterContext(patch("solin.features.profiles.session.YearText.start"))
         self.enterContext(patch("solin.features.zoom.service.ZoomService._launch"))
         self.database = database
-        self.engine = create_engine(self.app, native_frame=native_frame, database=database, legacy=legacy)
+        self.engine = create_engine(
+            self.app, native_frame=native_frame, database=database, legacy=legacy, file_open=file_open
+        )
         self.addCleanup(self.dispose_engine, self.engine)
         (root,) = self.engine.rootObjects()
         self.window = require_type(root, QQuickWindow)

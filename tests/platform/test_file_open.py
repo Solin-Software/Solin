@@ -68,6 +68,23 @@ class FileOpenTests(TestCase):
         assert wait_until(self.receiver.delivered, lambda: len(self.receiver.calls) == 2)
         self.assertEqual(self.receiver.calls[-1], (str(self.first),))
 
+    def test_local_document_handler_leaves_urls_and_media_in_their_original_batch(self):
+        document = self.folder / "Perfil #1.SOLINPROFILE"
+        document.touch()
+        url = "https://example.org/sample.solinprofile"
+        documents = owned(self, Receiver())
+
+        def review(file: QUrl):
+            documents.open_files((str(Path(file.toLocalFile())),))
+
+        self.router.bind(None, documents={".solinprofile": review})
+        self.router.enqueue((str(self.first), url, str(document), str(self.second)))
+        assert wait_until(documents.delivered, lambda: bool(documents.calls))
+        self.assertEqual(documents.calls, [(str(document),)])
+        self.router.bind(self.receiver.open_files, documents={".solinprofile": review})
+        assert wait_until(self.receiver.delivered, lambda: bool(self.receiver.calls))
+        self.assertEqual(self.receiver.calls, [(str(self.first), url, str(self.second))])
+
     def test_fragmented_request_and_ack_retry_across_profile_switch(self):
         server = self.instance()
         assert server.start()
