@@ -4782,6 +4782,22 @@
         <translation>Kanselahin</translation>
     </message>
     <message>
+        <source>Profile imported</source>
+        <translation>Na-import ang profile</translation>
+    </message>
+    <message>
+        <source>Import profile</source>
+        <translation>Mag-import ng profile</translation>
+    </message>
+    <message>
+        <source>Solin profile (*.solinprofile)</source>
+        <translation>Profile ng Solin (*.solinprofile)</translation>
+    </message>
+    <message>
+        <source>Export profile</source>
+        <translation>I-export ang profile</translation>
+    </message>
+    <message>
         <source>Close Solin?</source>
         <translation>Isara ang Solin?</translation>
     </message>
@@ -4852,6 +4868,18 @@
     <message>
         <source>This profile name is already in use.</source>
         <translation>Ginagamit na ang pangalang ito ng profile.</translation>
+    </message>
+    <message>
+        <source>Could not read the profile file.</source>
+        <translation>Hindi mabasa ang profile file.</translation>
+    </message>
+    <message>
+        <source>Could not export the profile.</source>
+        <translation>Hindi na-export ang profile.</translation>
+    </message>
+    <message>
+        <source>Could not import the profile.</source>
+        <translation>Hindi na-import ang profile.</translation>
     </message>
     <message>
         <source>Could not import profiles. You can try again or continue without importing.</source>
@@ -4976,6 +5004,17 @@
     <message>
         <source>Cancel</source>
         <translation>Kanselahin</translation>
+    </message>
+</context>
+<context>
+    <name>ProfileTransferSummary</name>
+    <message>
+        <source>The file includes theme and composition images, even in hidden layers. Playlists, playback files and credentials are excluded.</source>
+        <translation>Kasama sa file ang mga larawan ng tema at composition, pati ang nasa mga nakatagong layer. Hindi kasama ang mga playlist, file na ipe-play at credential.</translation>
+    </message>
+    <message>
+        <source>These settings won’t be imported.</source>
+        <translation>Hindi isasama sa pag-import ang mga setting na ito.</translation>
     </message>
 </context>
 <context>

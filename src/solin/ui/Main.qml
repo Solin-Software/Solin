@@ -70,6 +70,11 @@ AppShell {
         }
         function onSucceeded(action: string) {
             const prefs = app.profiles.session?.preferences
+            if (action === "profileImport" && !prefs) {
+                app.creating = false
+                app.applyLanguage(app.systemLanguage)
+                appearance.apply(Qt.Unknown, false)
+            }
             const destination = prefs ? sessionView : entryView
             if (host.sourceComponent !== destination) {
                 app.applyLanguage(prefs?.language || app.systemLanguage)
@@ -120,6 +125,7 @@ AppShell {
                 app.creating = false
             }
             onManageRequested: app.actions().manage()
+            onImportRequested: app.actions().importProfile()
             onSubmitted: (name, setup) => app.profiles.create(name, setup)
         }
     }

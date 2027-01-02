@@ -4782,6 +4782,22 @@
         <translation>Avbryt</translation>
     </message>
     <message>
+        <source>Profile imported</source>
+        <translation>Profilen har importerats</translation>
+    </message>
+    <message>
+        <source>Import profile</source>
+        <translation>Importera profil</translation>
+    </message>
+    <message>
+        <source>Solin profile (*.solinprofile)</source>
+        <translation>Solin-profil (*.solinprofile)</translation>
+    </message>
+    <message>
+        <source>Export profile</source>
+        <translation>Exportera profil</translation>
+    </message>
+    <message>
         <source>Close Solin?</source>
         <translation>Vill du stänga Solin?</translation>
     </message>
@@ -4852,6 +4868,18 @@
     <message>
         <source>This profile name is already in use.</source>
         <translation>Profilnamnet används redan.</translation>
+    </message>
+    <message>
+        <source>Could not read the profile file.</source>
+        <translation>Det gick inte att läsa profilfilen.</translation>
+    </message>
+    <message>
+        <source>Could not export the profile.</source>
+        <translation>Det gick inte att exportera profilen.</translation>
+    </message>
+    <message>
+        <source>Could not import the profile.</source>
+        <translation>Det gick inte att importera profilen.</translation>
     </message>
     <message>
         <source>Could not import profiles. You can try again or continue without importing.</source>
@@ -4976,6 +5004,17 @@
     <message>
         <source>Cancel</source>
         <translation>Avbryt</translation>
+    </message>
+</context>
+<context>
+    <name>ProfileTransferSummary</name>
+    <message>
+        <source>The file includes theme and composition images, even in hidden layers. Playlists, playback files and credentials are excluded.</source>
+        <translation>Filen innehåller bilder från teman och kompositioner, även i dolda lager. Spellistor, filer för uppspelning och inloggningsuppgifter ingår inte.</translation>
+    </message>
+    <message>
+        <source>These settings won’t be imported.</source>
+        <translation>Följande inställningar kommer inte att importeras.</translation>
     </message>
 </context>
 <context>

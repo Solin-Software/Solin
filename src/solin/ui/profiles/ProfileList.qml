@@ -3,12 +3,14 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../design"
+import "../design/ContextKeys.js" as ContextKeys
 
 AppListView {
     id: list
     required property string activeId
     property bool managing: false
     signal chosen(var profile)
+    signal options(var profile, Item anchor, point position)
     property bool spacious: false
     readonly property int rowHeight: spacious ? 64 : 52
     readonly property real rowsHeight: rowHeight * count + topMargin + bottomMargin
@@ -74,14 +76,31 @@ AppListView {
         readonly property bool active: list.activeId === modelData.key
         width: surface.width
         leftPadding: list.spacious ? 16 : 12
-        rightPadding: leftPadding
+        rightPadding: list.managing ? 6 : leftPadding
         height: list.rowHeight
         focusPolicy: Qt.NoFocus
         highlighted: ListView.isCurrentItem && list.activeFocus
         Accessible.name: modelData.name
         Accessible.selected: active
         Accessible.description: active ? qsTr("Current profile") : ""
+        Keys.onPressed: event => {
+            if (list.managing && ContextKeys.matches(event)) {
+                more.click()
+                event.accepted = true
+            }
+        }
+        function showOptions(position: point) {
+            list.currentIndex = index
+            list.options(modelData, row, position)
+        }
+        ContextHandler {
+            id: gestures
+            enabled: list.managing
+            excluded: [more]
+            onRequested: position => row.showOptions(position)
+        }
         onClicked: {
+            if (gestures.held) return
             list.currentIndex = index
             list.chosen(modelData)
         }
@@ -118,16 +137,25 @@ AppListView {
                 color: Theme.text
                 elide: Text.ElideMiddle
                 Accessible.ignored: true
-                ToolTip.visible: truncated && row.hovered
+                ToolTip.visible: truncated && row.hovered && !more.hovered
                 ToolTip.text: text
             }
             CheckMark {
                 visible: row.active
                 color: Theme.accent
             }
+            IconButton {
+                id: more
+                visible: list.managing
+                glyph: "more"
+                focusPolicy: Qt.NoFocus
+                text: qsTranslate("HeaderActions", "More actions")
+                Accessible.name: text + " " + row.modelData.name
+                onClicked: row.showOptions(mapToItem(row, 0, height))
+            }
             Label {
-                visible: !row.active
-                text: list.managing ? "…" : "›"
+                visible: !list.managing && !row.active
+                text: "›"
                 color: Theme.muted
                 font: Typography.disclosureGlyph
                 Accessible.ignored: true

@@ -4792,6 +4792,22 @@
         <translation>Скасувати</translation>
     </message>
     <message>
+        <source>Profile imported</source>
+        <translation>Профіль імпортовано</translation>
+    </message>
+    <message>
+        <source>Import profile</source>
+        <translation>Імпортувати профіль</translation>
+    </message>
+    <message>
+        <source>Solin profile (*.solinprofile)</source>
+        <translation>Профіль Solin (*.solinprofile)</translation>
+    </message>
+    <message>
+        <source>Export profile</source>
+        <translation>Експортувати профіль</translation>
+    </message>
+    <message>
         <source>Close Solin?</source>
         <translation>Закрити Solin?</translation>
     </message>
@@ -4862,6 +4878,18 @@
     <message>
         <source>This profile name is already in use.</source>
         <translation>Ця назва профілю вже використовується.</translation>
+    </message>
+    <message>
+        <source>Could not read the profile file.</source>
+        <translation>Не вдалося прочитати файл профілю.</translation>
+    </message>
+    <message>
+        <source>Could not export the profile.</source>
+        <translation>Не вдалося експортувати профіль.</translation>
+    </message>
+    <message>
+        <source>Could not import the profile.</source>
+        <translation>Не вдалося імпортувати профіль.</translation>
     </message>
     <message>
         <source>Could not import profiles. You can try again or continue without importing.</source>
@@ -4986,6 +5014,17 @@
     <message>
         <source>Cancel</source>
         <translation>Скасувати</translation>
+    </message>
+</context>
+<context>
+    <name>ProfileTransferSummary</name>
+    <message>
+        <source>The file includes theme and composition images, even in hidden layers. Playlists, playback files and credentials are excluded.</source>
+        <translation>Файл містить зображення з тем і композицій, зокрема на прихованих шарах. Плейлисти, файли для відтворення й облікові дані не включено.</translation>
+    </message>
+    <message>
+        <source>These settings won’t be imported.</source>
+        <translation>Ці налаштування не буде імпортовано.</translation>
     </message>
 </context>
 <context>

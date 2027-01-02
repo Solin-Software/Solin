@@ -4782,6 +4782,22 @@
         <translation>Cancelar</translation>
     </message>
     <message>
+        <source>Profile imported</source>
+        <translation>Perfil importado</translation>
+    </message>
+    <message>
+        <source>Import profile</source>
+        <translation>Importar perfil</translation>
+    </message>
+    <message>
+        <source>Solin profile (*.solinprofile)</source>
+        <translation>Perfil de Solin (*.solinprofile)</translation>
+    </message>
+    <message>
+        <source>Export profile</source>
+        <translation>Exportar perfil</translation>
+    </message>
+    <message>
         <source>Close Solin?</source>
         <translation>¿Cerrar Solin?</translation>
     </message>
@@ -4852,6 +4868,18 @@
     <message>
         <source>This profile name is already in use.</source>
         <translation>Este nombre de perfil ya está en uso.</translation>
+    </message>
+    <message>
+        <source>Could not read the profile file.</source>
+        <translation>No se pudo leer el archivo del perfil.</translation>
+    </message>
+    <message>
+        <source>Could not export the profile.</source>
+        <translation>No se pudo exportar el perfil.</translation>
+    </message>
+    <message>
+        <source>Could not import the profile.</source>
+        <translation>No se pudo importar el perfil.</translation>
     </message>
     <message>
         <source>Could not import profiles. You can try again or continue without importing.</source>
@@ -4976,6 +5004,17 @@
     <message>
         <source>Cancel</source>
         <translation>Cancelar</translation>
+    </message>
+</context>
+<context>
+    <name>ProfileTransferSummary</name>
+    <message>
+        <source>The file includes theme and composition images, even in hidden layers. Playlists, playback files and credentials are excluded.</source>
+        <translation>El archivo incluye imágenes de temas y composiciones, incluso de capas ocultas. No incluye listas, archivos de reproducción ni credenciales.</translation>
+    </message>
+    <message>
+        <source>These settings won’t be imported.</source>
+        <translation>No se importará la siguiente configuración.</translation>
     </message>
 </context>
 <context>

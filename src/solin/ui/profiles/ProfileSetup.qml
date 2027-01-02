@@ -20,6 +20,7 @@ FocusScope {
     signal languageChosen(string code)
     signal themeChosen(int scheme)
     signal canceled()
+    signal importRequested()
     signal submitted(string name, var values)
 
     function back(reason: int) {
@@ -201,6 +202,12 @@ FocusScope {
         RowLayout {
             Layout.fillWidth: true
             spacing: 8
+            EditDialog.ActionButton {
+                objectName: "setupImport"
+                visible: setup.first && !setup.details
+                text: qsTranslate("ProfileFlow", "Import profile")
+                onClicked: setup.importRequested()
+            }
             EditDialog.ActionButton {
                 visible: setup.details
                 text: qsTranslate("WindowHeader", "Back")

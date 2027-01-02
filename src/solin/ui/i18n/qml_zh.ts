@@ -4772,6 +4772,22 @@
         <translation>取消</translation>
     </message>
     <message>
+        <source>Profile imported</source>
+        <translation>已导入个人资料</translation>
+    </message>
+    <message>
+        <source>Import profile</source>
+        <translation>导入个人资料</translation>
+    </message>
+    <message>
+        <source>Solin profile (*.solinprofile)</source>
+        <translation>Solin 个人资料 (*.solinprofile)</translation>
+    </message>
+    <message>
+        <source>Export profile</source>
+        <translation>导出个人资料</translation>
+    </message>
+    <message>
         <source>Close Solin?</source>
         <translation>关闭 Solin？</translation>
     </message>
@@ -4842,6 +4858,18 @@
     <message>
         <source>This profile name is already in use.</source>
         <translation>此个人资料名称已被使用。</translation>
+    </message>
+    <message>
+        <source>Could not read the profile file.</source>
+        <translation>无法读取个人资料文件。</translation>
+    </message>
+    <message>
+        <source>Could not export the profile.</source>
+        <translation>无法导出个人资料。</translation>
+    </message>
+    <message>
+        <source>Could not import the profile.</source>
+        <translation>无法导入个人资料。</translation>
     </message>
     <message>
         <source>Could not import profiles. You can try again or continue without importing.</source>
@@ -4966,6 +4994,17 @@
     <message>
         <source>Cancel</source>
         <translation>取消</translation>
+    </message>
+</context>
+<context>
+    <name>ProfileTransferSummary</name>
+    <message>
+        <source>The file includes theme and composition images, even in hidden layers. Playlists, playback files and credentials are excluded.</source>
+        <translation>文件包含主题和图文中的图片，包括隐藏图层中的图片。不包含播放列表、播放用的媒体文件和登录凭据。</translation>
+    </message>
+    <message>
+        <source>These settings won’t be imported.</source>
+        <translation>以下设置不会导入。</translation>
     </message>
 </context>
 <context>

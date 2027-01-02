@@ -4782,6 +4782,22 @@
         <translation>Annuleren</translation>
     </message>
     <message>
+        <source>Profile imported</source>
+        <translation>Profiel geïmporteerd</translation>
+    </message>
+    <message>
+        <source>Import profile</source>
+        <translation>Profiel importeren</translation>
+    </message>
+    <message>
+        <source>Solin profile (*.solinprofile)</source>
+        <translation>Solin-profiel (*.solinprofile)</translation>
+    </message>
+    <message>
+        <source>Export profile</source>
+        <translation>Profiel exporteren</translation>
+    </message>
+    <message>
         <source>Close Solin?</source>
         <translation>Solin sluiten?</translation>
     </message>
@@ -4852,6 +4868,18 @@
     <message>
         <source>This profile name is already in use.</source>
         <translation>Deze profielnaam is al in gebruik.</translation>
+    </message>
+    <message>
+        <source>Could not read the profile file.</source>
+        <translation>Kan het profielbestand niet lezen.</translation>
+    </message>
+    <message>
+        <source>Could not export the profile.</source>
+        <translation>Kan het profiel niet exporteren.</translation>
+    </message>
+    <message>
+        <source>Could not import the profile.</source>
+        <translation>Kan het profiel niet importeren.</translation>
     </message>
     <message>
         <source>Could not import profiles. You can try again or continue without importing.</source>
@@ -4976,6 +5004,17 @@
     <message>
         <source>Cancel</source>
         <translation>Annuleren</translation>
+    </message>
+</context>
+<context>
+    <name>ProfileTransferSummary</name>
+    <message>
+        <source>The file includes theme and composition images, even in hidden layers. Playlists, playback files and credentials are excluded.</source>
+        <translation>Het bestand bevat afbeeldingen uit thema’s en composities, ook uit verborgen lagen. Afspeellijsten, af te spelen bestanden en inloggegevens zijn niet inbegrepen.</translation>
+    </message>
+    <message>
+        <source>These settings won’t be imported.</source>
+        <translation>Deze instellingen worden niet geïmporteerd.</translation>
     </message>
 </context>
 <context>

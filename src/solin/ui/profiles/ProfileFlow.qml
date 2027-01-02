@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs as Dialogs
 import "../design"
 
 Item {
@@ -47,6 +48,10 @@ Item {
         manager.open()
     }
 
+    function importProfile() {
+        if (!controller.busy) importer.open()
+    }
+
     function request(action: string) {
         if (prepare(action)) commit()
     }
@@ -88,6 +93,20 @@ Item {
 
     Connections {
         target: flow.controller
+        function onImportReady(name: string, skipped: var) {
+            review.begin(name, skipped, "")
+        }
+        function onProfileImported(key: string, name: string) {
+            if (flow.controller.activeId) {
+                manager.open()
+                members.currentIndex = flow.controller.catalog.findIndex(profile => profile.key === key)
+                members.revealCurrent()
+            }
+            feedback.show(qsTr("Profile imported") + " · " + name)
+        }
+        function onProfileExported() {
+            feedback.show(qsTranslate("CompositionsPage", "Export complete"))
+        }
         function onSucceeded(action: string) {
             editor.close()
             if (action === "rename" || (action === "remove" && flow.controller.catalog.length
@@ -148,11 +167,18 @@ Item {
 
     Panel {
         id: manager
+        objectName: "profileManager"
         property string activeAtOpen
         title: qsTr("Manage profiles")
         onAboutToShow: activeAtOpen = flow.controller.activeId
         onOpened: members.forceActiveFocus(Qt.TabFocusReason)
         footer: DialogButtonBox {
+            EditDialog.ActionButton {
+                objectName: "manageImport"
+                text: importer.title
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: flow.importProfile()
+            }
             EditDialog.ActionButton {
                 text: qsTr("Close")
                 DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
@@ -165,11 +191,122 @@ Item {
             activeId: flow.controller.activeId
             implicitHeight: heightFor(flow.height - 180)
             onChosen: profile => flow.edit(profile)
+            onOptions: (profile, anchor, position) => {
+                optionsMenu.profile = profile
+                optionsMenu.popup(anchor, position.x, position.y)
+            }
+        }
+    }
+
+    AppMenu {
+        id: optionsMenu
+        objectName: "profileMenu"
+        property var profile
+        MenuItem {
+            objectName: "editProfile"
+            text: editor.title
+            onTriggered: flow.edit(optionsMenu.profile)
+        }
+        MenuItem {
+            objectName: "exportProfile"
+            text: exporter.title
+            onTriggered: review.begin(optionsMenu.profile.name, [], optionsMenu.profile.key)
+        }
+    }
+
+    Dialogs.FileDialog {
+        id: importer
+        objectName: "profileImport"
+        title: qsTr("Import profile")
+        nameFilters: [qsTr("Solin profile (*.solinprofile)")]
+        onAccepted: if (!flow.controller.busy && selectedFile.toString())
+            flow.controller.inspectProfile(selectedFile)
+    }
+
+    Dialogs.FileDialog {
+        id: exporter
+        objectName: "profileExport"
+        title: qsTr("Export profile")
+        fileMode: Dialogs.FileDialog.SaveFile
+        nameFilters: importer.nameFilters
+        defaultSuffix: "solinprofile"
+        onAccepted: if (!flow.controller.busy && review.exportKey && selectedFile.toString())
+            flow.controller.exportProfile(review.exportKey, selectedFile)
+    }
+
+    Panel {
+        id: review
+        objectName: "profileReview"
+        property string profileName
+        property string exportKey
+        property list<string> skipped
+        property bool fromManager
+        readonly property bool importing: !exportKey
+        title: importing ? importer.title : exporter.title
+
+        function begin(name: string, omissions: var, key: string) {
+            fromManager = manager.visible
+            manager.close()
+            profileName = name
+            skipped = omissions
+            exportKey = key
+            details.resetPosition()
+            open()
+        }
+
+        onOpened: reviewCancel.forceActiveFocus(Qt.TabFocusReason)
+        onRejected: {
+            if (importing) flow.controller.cancelImport()
+            if (fromManager) manager.open()
+        }
+        onAccepted: {
+            if (importing) {
+                flow.controller.confirmImport()
+            } else {
+                manager.open()
+                exporter.open()
+            }
+        }
+        contentItem: ProfileTransferSummary {
+            id: details
+            profileName: review.profileName
+            skipped: review.skipped
+            implicitHeight: Math.min(contentHeight, flow.height - 180)
+        }
+        footer: DialogButtonBox {
+            EditDialog.ActionButton {
+                objectName: "confirmProfileTransfer"
+                text: review.importing ? qsTranslate("PlaylistsPage", "Import") : qsTranslate("PlaylistsPage", "Export")
+                highlighted: enabled
+                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+            }
+            EditDialog.ActionButton {
+                id: reviewCancel
+                text: qsTr("Cancel")
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+            }
+        }
+    }
+
+    ToolTip {
+        id: feedback
+        objectName: "profileFeedback"
+        parent: flow
+        timeout: 2400
+        width: Math.min(implicitWidth, flow.width - 2 * Theme.gutter)
+        x: (flow.width - width) / 2
+        y: flow.height - height - Theme.pageInset
+        contentItem: Label {
+            text: feedback.text
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            color: feedback.palette.toolTipText
         }
     }
 
     Panel {
         id: editor
+        objectName: "profileEditor"
         title: qsTr("Edit profile")
         onOpened: form.focusName()
         onRejected: manager.open()
@@ -274,6 +411,9 @@ Item {
         title: qsTr("Profile unavailable")
         contentItem: DialogMessage {
             text: failure.reason === "duplicate" ? qsTr("This profile name is already in use.")
+                : failure.reason === "profileRead" ? qsTr("Could not read the profile file.")
+                : failure.reason === "profileWrite" ? qsTr("Could not export the profile.")
+                : failure.reason === "profileImport" ? qsTr("Could not import the profile.")
                 : failure.reason === "import" ? qsTr("Could not import profiles. You can try again or continue without importing.")
                 : failure.reason === "save" || failure.closingApp ? qsTr("Changes could not be saved. Check local storage and try again.")
                 : qsTr("The profile operation failed. Check local storage and try again.")

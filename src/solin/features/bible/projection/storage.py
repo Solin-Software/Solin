@@ -37,8 +37,7 @@ class PersonalTheme:
 type Themes = tuple[PersonalTheme, ...]
 
 
-def _decode(payload: str) -> Themes:
-    items = json.loads(payload)
+def decode(items: object) -> Themes:
     if not isinstance(items, list) or len(items) > MAX_THEMES:
         raise ValueError("Invalid theme library")
     themes = tuple(PersonalTheme(item["key"], item["name"], Theme(**item["design"])) for item in items)
@@ -64,7 +63,7 @@ class ThemeRepository:
             ).fetchone()
         if row is None:
             raise KeyError(self._profile)
-        themes = () if row[0] is None else _decode(row[1])
+        themes = () if row[0] is None else decode(json.loads(row[1]))
         # Defer collection until the next session. Queued video exports and image
         # batches can still need an old background after a theme is replaced.
         collect(self.assets, {t.design.image for t in themes if t.design.image})
@@ -72,7 +71,7 @@ class ThemeRepository:
 
     def save(self, revision: int, themes: Themes) -> int:
         payload = json.dumps([asdict(t) for t in themes], ensure_ascii=False, allow_nan=False)
-        if _decode(payload) != themes:
+        if decode(json.loads(payload)) != themes:
             raise ValueError("Invalid Bible theme library")
         check_directory(self.assets)
         with closing(sqlite3.connect(self._uri, uri=True)) as db, db:

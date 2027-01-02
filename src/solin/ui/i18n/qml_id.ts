@@ -4772,6 +4772,22 @@
         <translation>Batal</translation>
     </message>
     <message>
+        <source>Profile imported</source>
+        <translation>Profil berhasil diimpor</translation>
+    </message>
+    <message>
+        <source>Import profile</source>
+        <translation>Impor profil</translation>
+    </message>
+    <message>
+        <source>Solin profile (*.solinprofile)</source>
+        <translation>Profil Solin (*.solinprofile)</translation>
+    </message>
+    <message>
+        <source>Export profile</source>
+        <translation>Ekspor profil</translation>
+    </message>
+    <message>
         <source>Close Solin?</source>
         <translation>Tutup Solin?</translation>
     </message>
@@ -4842,6 +4858,18 @@
     <message>
         <source>This profile name is already in use.</source>
         <translation>Nama profil ini sudah digunakan.</translation>
+    </message>
+    <message>
+        <source>Could not read the profile file.</source>
+        <translation>File profil tidak dapat dibaca.</translation>
+    </message>
+    <message>
+        <source>Could not export the profile.</source>
+        <translation>Profil tidak dapat diekspor.</translation>
+    </message>
+    <message>
+        <source>Could not import the profile.</source>
+        <translation>Profil tidak dapat diimpor.</translation>
     </message>
     <message>
         <source>Could not import profiles. You can try again or continue without importing.</source>
@@ -4966,6 +4994,17 @@
     <message>
         <source>Cancel</source>
         <translation>Batal</translation>
+    </message>
+</context>
+<context>
+    <name>ProfileTransferSummary</name>
+    <message>
+        <source>The file includes theme and composition images, even in hidden layers. Playlists, playback files and credentials are excluded.</source>
+        <translation>File ini berisi gambar tema dan komposisi, termasuk yang ada di lapisan tersembunyi. Playlist, file yang diputar, dan kredensial tidak disertakan.</translation>
+    </message>
+    <message>
+        <source>These settings won’t be imported.</source>
+        <translation>Pengaturan berikut tidak akan diimpor.</translation>
     </message>
 </context>
 <context>

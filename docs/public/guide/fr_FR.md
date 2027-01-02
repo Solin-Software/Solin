@@ -1,6 +1,6 @@
 eyebrow: Guide utilisateur
 description: Installez Solin, préparez les médias de la réunion, chronométrez les interventions et accueillez les participants dans le salon en ligne.
-updated: Mis à jour le 31 décembre 2026
+updated: Mis à jour le 1er janvier 2027
 toc_title: Sur cette page
 
 # Guide utilisateur de Solin
@@ -36,6 +36,10 @@ Le téléchargement automatique est désactivé par défaut. Pour préparer les 
 Si vous renseignez les horaires à la création du profil, Solin active les cantiques en fond sonore avant les réunions. Vous pouvez modifier cette option dans **Paramètres → Réunions → Musique de fond**.
 
 Dans **Paramètres → Général**, choisissez la langue des menus dans **Interface** et celle des publications et des médias dans **Médias JW**. Elles peuvent être différentes.
+
+Pour copier les réglages, sélectionnez les initiales du profil, puis **Gérer les profils → … → Exporter le profil**. Le fichier `.solinprofile` contient les automatisations enregistrées, les chemins des dossiers et les images des thèmes et compositions, y compris celles des calques masqués. Conservez-le en lieu sûr. Les listes de lecture, les fichiers à lire et les identifiants restent sur l’ordinateur d’origine.
+
+Sélectionnez **Importer un profil** lors de la configuration initiale ou dans **Gérer les profils**. Ouvrez uniquement les fichiers de confiance. Vérifiez les réglages qui seront ignorés, puis importez une copie ou annulez. Les profils existants restent inchangés.
 
 <!-- callout -->
 

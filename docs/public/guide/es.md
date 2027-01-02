@@ -1,6 +1,6 @@
 eyebrow: Guía del usuario
 description: Instale Solin, prepare los archivos de la reunión, controle el tiempo de cada intervención y reciba a los participantes en la sala en línea.
-updated: Actualizado el 31 de diciembre de 2026
+updated: Actualizado el 1 de enero de 2027
 toc_title: En esta página
 
 # Guía del usuario de Solin
@@ -36,6 +36,10 @@ La descarga automática está desactivada de forma predeterminada. Para preparar
 Si incluye los horarios al crear el perfil, Solin activa la música de fondo antes de las reuniones. Puede cambiar esta opción en **Configuración → Reuniones → Canción de fondo**.
 
 En **Configuración → General**, elija el idioma de los menús en **Interfaz** y el de las publicaciones y los archivos multimedia en **Contenido de JW**. Pueden ser distintos.
+
+Para copiar la configuración, seleccione las iniciales del perfil y luego **Administrar perfiles → … → Exportar perfil**. El archivo `.solinprofile` contiene automatizaciones guardadas, rutas de carpetas e imágenes de temas y composiciones, incluidas las capas ocultas. Guárdelo en un lugar seguro. Las listas de reproducción, los archivos multimedia de reproducción y las credenciales se quedan en el equipo de origen.
+
+Seleccione **Importar perfil** en la configuración inicial o en **Administrar perfiles**. Abra solo archivos de confianza. Revise qué ajustes se omitirán y elija si desea importar una copia o cancelar. Los perfiles existentes se conservan sin cambios.
 
 <!-- callout -->
 

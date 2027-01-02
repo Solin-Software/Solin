@@ -1,6 +1,6 @@
 eyebrow: Guia do usuário
 description: Instale o Solin, prepare as mídias da reunião, acompanhe o tempo das partes e receba participantes na Sala online.
-updated: Atualizado em 31 de dezembro de 2026
+updated: Atualizado em 1º de janeiro de 2027
 toc_title: Nesta página
 
 # Guia do usuário do Solin
@@ -36,6 +36,10 @@ O download automático começa desativado. Para preparar as reuniões desta sema
 Se você informar os horários ao criar o perfil, o Solin ativa o cântico de fundo antes das reuniões. Para mudar essa opção, acesse **Configurações → Reuniões → Cântico de fundo**.
 
 Em **Configurações → Geral**, escolha o idioma dos menus em **Interface** e o das publicações e mídias em **Mídias do JW**. Eles podem ser diferentes.
+
+Para copiar as configurações, selecione as iniciais do perfil e depois **Gerenciar perfis → … → Exportar perfil**. O arquivo `.solinprofile` inclui automações salvas, caminhos de pastas e imagens de temas e composições, inclusive de camadas ocultas. Guarde-o em local seguro. Playlists, arquivos de reprodução e credenciais ficam no computador de origem.
+
+Escolha **Importar perfil** na configuração inicial ou em **Gerenciar perfis**. Abra apenas arquivos de confiança. Confira quais configurações o Solin vai ignorar e escolha entre importar uma cópia ou cancelar. Os perfis existentes permanecem intactos.
 
 <!-- callout -->
 

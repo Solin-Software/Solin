@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from logging import getLogger
 from pathlib import Path
 from queue import SimpleQueue
+from threading import Event
 
 from PySide6.QtCore import QObject, QThread, Signal
 
@@ -22,6 +23,7 @@ from .legacy import LegacySource
 from .media_migration import migrate_media
 from .model import Changes, ProfileData
 from .repository import DuplicateName, ProfileRepository
+from .transfer import Preview
 
 
 @dataclass(frozen=True)
@@ -32,6 +34,7 @@ class Command:
     values: ProfileData = ProfileData()
     changes: Changes | None = None
     skip_import: bool = False
+    path: Path | None = None
 
     def replaces_session(self, active_id: str) -> bool:
         return self.action in ("open", "leave") or (self.action == "remove" and self.profile_id == active_id)
@@ -44,6 +47,7 @@ class Result:
     selected: str = ""
     values: ProfileData = ProfileData()
     error: str = ""
+    preview: Preview | None = None
 
 
 def execute(store: ProfileRepository, command: Command) -> Result:
@@ -68,6 +72,17 @@ def execute(store: ProfileRepository, command: Command) -> Result:
         case "remove":
             for reference in store.remove(key):
                 vault.discard(key, reference)
+        case "profileWrite":
+            assert command.path is not None
+            store.export_profile(key, command.path)
+        case "profileRead":
+            assert command.path is not None
+            return Result(command, preview=store.inspect_profile(command.path))
+        case "profileImport":
+            key, name = store.confirm_import()
+            return Result(replace(command, profile_id=key, name=name))
+        case "cancelImport":
+            store.cancel_import()
         case _:
             raise ValueError(command.action)
     return Result(command)
@@ -84,6 +99,7 @@ class StorageWorker(QThread):
     def __init__(self, path: Path, parent: QObject, *, legacy: LegacySource | None = None):
         super().__init__(parent)
         self._path = path
+        self._stop = Event()
         self._legacy = legacy
         self._requests: SimpleQueue[
             tuple[Command, Future[Result]]
@@ -121,12 +137,13 @@ class StorageWorker(QThread):
         self._requests.put(command)
 
     def finish(self) -> None:
+        self._stop.set()
         self.requestInterruption()
         self._requests.put(None)
         self.wait()
 
     def run(self) -> None:
-        store = ProfileRepository(self._path)
+        store = ProfileRepository(self._path, stop=self._stop)
         migrate_downloads = True
         try:
             while (request := self._requests.get()) is not None:
@@ -219,7 +236,10 @@ class StorageWorker(QThread):
                     # Complete every receipt even if a storage adapter fails unexpectedly.
                     getLogger(__name__).exception("Profile operation failed: %s", command.action)
                     store.close()
-                    result = Result(command, error="import" if importing else "storage")
+                    reason = "import" if importing else "storage"
+                    if command.action in ("profileRead", "profileWrite", "profileImport"):
+                        reason = command.action
+                    result = Result(command, error=reason)
                 receipt.set_result(result)
                 self.completed.emit(result)
         finally:

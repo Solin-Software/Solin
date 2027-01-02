@@ -4772,6 +4772,22 @@
         <translation>キャンセル</translation>
     </message>
     <message>
+        <source>Profile imported</source>
+        <translation>プロファイルをインポートしました</translation>
+    </message>
+    <message>
+        <source>Import profile</source>
+        <translation>プロファイルをインポート</translation>
+    </message>
+    <message>
+        <source>Solin profile (*.solinprofile)</source>
+        <translation>Solinプロファイル (*.solinprofile)</translation>
+    </message>
+    <message>
+        <source>Export profile</source>
+        <translation>プロファイルをエクスポート</translation>
+    </message>
+    <message>
         <source>Close Solin?</source>
         <translation>Solinを終了しますか？</translation>
     </message>
@@ -4842,6 +4858,18 @@
     <message>
         <source>This profile name is already in use.</source>
         <translation>このプロファイル名はすでに使われています。</translation>
+    </message>
+    <message>
+        <source>Could not read the profile file.</source>
+        <translation>プロファイルのファイルを読み取れませんでした。</translation>
+    </message>
+    <message>
+        <source>Could not export the profile.</source>
+        <translation>プロファイルをエクスポートできませんでした。</translation>
+    </message>
+    <message>
+        <source>Could not import the profile.</source>
+        <translation>プロファイルをインポートできませんでした。</translation>
     </message>
     <message>
         <source>Could not import profiles. You can try again or continue without importing.</source>
@@ -4966,6 +4994,17 @@
     <message>
         <source>Cancel</source>
         <translation>キャンセル</translation>
+    </message>
+</context>
+<context>
+    <name>ProfileTransferSummary</name>
+    <message>
+        <source>The file includes theme and composition images, even in hidden layers. Playlists, playback files and credentials are excluded.</source>
+        <translation>ファイルにはテーマとデザインの画像（非表示のレイヤーを含む）が含まれます。プレイリスト，再生用ファイル，ログイン情報は含まれません。</translation>
+    </message>
+    <message>
+        <source>These settings won’t be imported.</source>
+        <translation>次の設定はインポートされません。</translation>
     </message>
 </context>
 <context>

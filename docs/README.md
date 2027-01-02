@@ -94,6 +94,25 @@ erDiagram
 - QML observes [Preferences](../src/solin/features/profiles/preferences.py) and issues named commands. [ProfileController](../src/solin/features/profiles/controller.py) coalesces edits and submits immutable before/after values. A failed write restores the previous checkpoint while retaining newer edits for retry.
 - The [repository](../src/solin/features/profiles/repository.py) commits only changed columns and records in one transaction. Concurrent edits to the same scalar use the last committed value. Conflicting changes to a display assignment, schedule, binding or rule abort the batch. Other instances see committed changes on reload.
 
+### Profile transfer
+
+**Manage profiles** offers **Import profile** and a per-row **Export profile** command. Import is also available during initial setup. Each `.solinprofile` contains one saved profile. Treat it as private. It can include folder paths, network addresses, camera endpoints, automations and artwork from hidden layers.
+
+```mermaid
+flowchart LR
+    UI[ProfileFlow] --> Controller[ProfileController]
+    Controller --> Worker[StorageWorker]
+    Worker --> Repository[ProfileRepository]
+    Repository -->|consistent read| Package[Profile package]
+    Package -->|validate and stage| Preview[Name and omissions]
+    Preview -->|confirm| Copy[New UUID and one SQLite transaction]
+    Preview -->|cancel| Cleanup[Discard staging]
+```
+
+- [Interchange](../src/solin/features/profiles/transfer.py) uses a bounded ZIP with a versioned JSON manifest and content-addressed PNGs for personal Bible themes and compositions. The worker flushes pending edits before export. Saved [preferences](../src/solin/features/profiles/portable.py), meeting times, shortcuts and rules, custom timer plans, annual text edits, scenes and recording settings travel together. Paths remain references. Playlists, meeting content, downloads, run history, installation settings, credentials, invitations and device approvals stay local. OBS connections that used a password start disabled.
+- The file format evolves independently of SQLite and the application release. Keep compatible additions in `profile.settings`. Missing options use current defaults. Unknown fields, unsupported values and incompatible groups appear in the preview. Interdependent records such as an automation set import as a unit. Reject an unreadable container, invalid assets or an unsupported envelope version. [Database upgrades](#profile-migration) still run when opening local storage.
+- Confirmation consumes the reviewed copy once. A name collision gets a numeric suffix at preview time. A later conflict or storage failure aborts the import and rolls back new artwork. The current session stays open. Without a session, the user chooses a profile explicitly.
+
 ### Shared media storage
 
 Keep binary files on the filesystem and durable metadata in SQLite. The [catalog](../src/solin/core/media/catalog.py) lives in the same database as the profiles. Its rows survive profile removal and meeting expiry. Each media worker opens its own short-lived connection. Never pass a connection across threads or hold a write transaction during network requests, hashing or file operations.
