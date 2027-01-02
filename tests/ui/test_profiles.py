@@ -510,9 +510,12 @@ class ProfileTests(WindowTestCase):
         self.assertTrue(picker.setProperty("selectedFile", QUrl.fromLocalFile(str(path))))
         self.assertTrue(QMetaObject.invokeMethod(picker, "accepted"))
         self.wait_for_profiles()
-        # Closing the fallback picker programmatically can leave the test window inactive.
-        if not self.window.isActive():
-            self.activate_window()
+        # A hidden fallback popup can still own keyboard focus while its parent is active.
+        if self.app.focusWindow() is not self.window:
+            self.window.requestActivate()
+            self.assertTrue(
+                wait_until(self.app.focusWindowChanged, lambda: self.app.focusWindow() is self.window)
+            )
 
     def test_profile_menu_targets_the_current_row_and_restores_focus(self) -> None:
         self.create_window(names=("East", "West"))
